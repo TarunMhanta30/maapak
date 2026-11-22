@@ -1,10 +1,9 @@
 {
   "generated": 90,
   "generator_failed": 0,
-  "accepted": 71,
-  "yield": 0.789,
+  "accepted": 72,
+  "yield": 0.8,
   "rejected_by_check": {
-    "legible_at_model_size": 1,
     "pixel_solver": 10,
     "shortcut_resistant": 10
   },
@@ -31,9 +30,8 @@
     },
     "trace_port": {
       "generated": 18,
-      "accepted": 16,
+      "accepted": 17,
       "rejected_by": {
-        "legible_at_model_size": 1,
         "pixel_solver": 1
       }
     },
@@ -52,8 +50,8 @@
   "pixel_solver_wrong_generated": 0,
   "pixel_solver_plug_mismatch_generated": 0,
   "pixel_solver_wrong_accepted": 0,
-  "blind_guess_expected_accuracy": 0.198,
-  "ocr_read_share_mean": 0.992,
-  "crossings_on_traced_path_mean": 5.1,
-  "build_seconds": 966.0
+  "blind_guess_expected_accuracy": 0.196,
+  "ocr_read_share_mean": 0.993,
+  "crossings_on_traced_path_mean": 5.0,
+  "build_seconds": 1976.5
 }

@@ -1,13 +1,12 @@
 {
   "generated": 90,
   "generation_failed": 0,
-  "accepted": 71,
+  "accepted": 72,
   "rejected_by": {
-    "legible_at_model_size": 1,
     "pixel_solver": 10,
     "shortcut_resistant": 10
   },
-  "seconds": 966.0,
+  "seconds": 1976.5,
   "spec": {
     "name": "pool",
     "rule": "all",
