@@ -1,0 +1,10 @@
+# Exact versions: the images are rebuilt byte for byte only with the same rendering stack.
+matplotlib==3.11.2
+numpy==2.5.3
+pillow==12.3.0
+scipy==1.18.1
+opencv-python-headless==5.0.0.93
+pytesseract==0.3.13
+requests==2.34.2
+python-pptx==1.0.2
+pytest==9.1.1

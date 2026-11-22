@@ -1,0 +1,107 @@
+{
+  "name": "pilot2",
+  "rule": "all",
+  "description": "Model pilot 2 (after reading pilot 1): difficulty 3 only, three seeds per template and style.",
+  "entries": [
+    {
+      "template": "trace_port",
+      "difficulty": 3,
+      "style": "field",
+      "seeds": [
+        3000,
+        3001,
+        3002
+      ]
+    },
+    {
+      "template": "trace_port",
+      "difficulty": 3,
+      "style": "doc",
+      "seeds": [
+        3000,
+        3001,
+        3002
+      ]
+    },
+    {
+      "template": "trace_vlan",
+      "difficulty": 3,
+      "style": "field",
+      "seeds": [
+        3000,
+        3001,
+        3002
+      ]
+    },
+    {
+      "template": "trace_vlan",
+      "difficulty": 3,
+      "style": "doc",
+      "seeds": [
+        3000,
+        3001,
+        3002
+      ]
+    },
+    {
+      "template": "count_vlan",
+      "difficulty": 3,
+      "style": "field",
+      "seeds": [
+        3000,
+        3001,
+        3002
+      ]
+    },
+    {
+      "template": "count_vlan",
+      "difficulty": 3,
+      "style": "doc",
+      "seeds": [
+        3000,
+        3001,
+        3002
+      ]
+    },
+    {
+      "template": "ot_breach",
+      "difficulty": 3,
+      "style": "field",
+      "seeds": [
+        3000,
+        3001,
+        3002
+      ]
+    },
+    {
+      "template": "ot_breach",
+      "difficulty": 3,
+      "style": "doc",
+      "seeds": [
+        3000,
+        3001,
+        3002
+      ]
+    },
+    {
+      "template": "spof",
+      "difficulty": 3,
+      "style": "field",
+      "seeds": [
+        3000,
+        3001,
+        3002
+      ]
+    },
+    {
+      "template": "spof",
+      "difficulty": 3,
+      "style": "doc",
+      "seeds": [
+        3000,
+        3001,
+        3002
+      ]
+    }
+  ]
+}

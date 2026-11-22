@@ -1,0 +1,247 @@
+{
+  "name": "pilot1",
+  "rule": "all",
+  "description": "Model pilot 1: every template at difficulty 1, 2 and 3, two seeds each (style alternates). Run: python -m factory pilot --spec configs/pilot1.json --name pilot1",
+  "entries": [
+    {
+      "template": "trace_port",
+      "difficulty": 1,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "trace_port",
+      "difficulty": 1,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "trace_port",
+      "difficulty": 2,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "trace_port",
+      "difficulty": 2,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "trace_port",
+      "difficulty": 3,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "trace_port",
+      "difficulty": 3,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "trace_vlan",
+      "difficulty": 1,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "trace_vlan",
+      "difficulty": 1,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "trace_vlan",
+      "difficulty": 2,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "trace_vlan",
+      "difficulty": 2,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "trace_vlan",
+      "difficulty": 3,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "trace_vlan",
+      "difficulty": 3,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "count_vlan",
+      "difficulty": 1,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "count_vlan",
+      "difficulty": 1,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "count_vlan",
+      "difficulty": 2,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "count_vlan",
+      "difficulty": 2,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "count_vlan",
+      "difficulty": 3,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "count_vlan",
+      "difficulty": 3,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "ot_breach",
+      "difficulty": 1,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "ot_breach",
+      "difficulty": 1,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "ot_breach",
+      "difficulty": 2,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "ot_breach",
+      "difficulty": 2,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "ot_breach",
+      "difficulty": 3,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "ot_breach",
+      "difficulty": 3,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "spof",
+      "difficulty": 1,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "spof",
+      "difficulty": 1,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "spof",
+      "difficulty": 2,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "spof",
+      "difficulty": 2,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    },
+    {
+      "template": "spof",
+      "difficulty": 3,
+      "style": "field",
+      "seeds": [
+        2000
+      ]
+    },
+    {
+      "template": "spof",
+      "difficulty": 3,
+      "style": "doc",
+      "seeds": [
+        2001
+      ]
+    }
+  ]
+}

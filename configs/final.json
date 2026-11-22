@@ -1,0 +1,78 @@
+{
+  "name": "final",
+  "rule": "first_valid",
+  "max_seeds_per_entry": 60,
+  "description": "Reported set. For each template, the first seed >= 1000 that passes every automatic check, once in the field (photo-illustration) style and once in the doc (DCIM) style, at difficulty 3. This rule was written before any model saw a task; nothing is re-selected after results.",
+  "entries": [
+    {
+      "template": "trace_port",
+      "difficulty": 3,
+      "style": "field",
+      "seed_start": 1000,
+      "n": 1
+    },
+    {
+      "template": "trace_port",
+      "difficulty": 3,
+      "style": "doc",
+      "seed_start": 1000,
+      "n": 1
+    },
+    {
+      "template": "trace_vlan",
+      "difficulty": 3,
+      "style": "field",
+      "seed_start": 1000,
+      "n": 1
+    },
+    {
+      "template": "trace_vlan",
+      "difficulty": 3,
+      "style": "doc",
+      "seed_start": 1000,
+      "n": 1
+    },
+    {
+      "template": "count_vlan",
+      "difficulty": 3,
+      "style": "field",
+      "seed_start": 1000,
+      "n": 1
+    },
+    {
+      "template": "count_vlan",
+      "difficulty": 3,
+      "style": "doc",
+      "seed_start": 1000,
+      "n": 1
+    },
+    {
+      "template": "ot_breach",
+      "difficulty": 3,
+      "style": "field",
+      "seed_start": 1000,
+      "n": 1
+    },
+    {
+      "template": "ot_breach",
+      "difficulty": 3,
+      "style": "doc",
+      "seed_start": 1000,
+      "n": 1
+    },
+    {
+      "template": "spof",
+      "difficulty": 3,
+      "style": "field",
+      "seed_start": 1000,
+      "n": 1
+    },
+    {
+      "template": "spof",
+      "difficulty": 3,
+      "style": "doc",
+      "seed_start": 1000,
+      "n": 1
+    }
+  ]
+}
