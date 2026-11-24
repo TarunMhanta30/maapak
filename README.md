@@ -380,9 +380,13 @@ traced cord and the models' answers.
 
 ## Team contributions
 
-| Member | GitHub | Contribution |
+**Team: Anonymous hackers** (Innodata AI Hackathon, Track 2: Visual Task Factory)
+
+| Member | Role | Contribution |
 |---|---|---|
-| Tarun | `TarunMhanta30` | Solo entrant. Chose the domain (network security and data-centre operations), directed the design, reviewed the images, did the hand check, ran the evaluation and pilots with the organisers' models, and recorded the demo. Development used an AI coding assistant, as disclosed above. |
+| Tarun Mhanta (`TarunMhanta30`) | Team leader | Chose the domain (network security and data-centre operations), directed the design, reviewed the images, ran the evaluation and pilots with the organisers' models, and did the hand check. Development used an AI coding assistant, as disclosed under Reused components. |
+| Atharv Nimbargi | Frontend and testing | Responsible for the demo page and visual design review (design.md), and for testing the pipeline and the reported tasks. |
+| Shivprasad Dornal | Frontend and testing | Responsible for the demo page and visual design review (design.md), and for testing the pipeline and the reported tasks. |
 
 ## Slides
 

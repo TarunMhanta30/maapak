@@ -3,7 +3,7 @@
 Hack2skill templates usually ask for the fields below. Check the Submission tab for the exact ones and paste
 what fits. Every number in [brackets] comes from `results/final/summary.md` after the evaluation.
 
-**Team name:** JAAL · **Team leader:** Tarun · **Track:** Visual Task Factory
+**Team name:** Anonymous hackers · **Project:** JAAL · **Team leader:** Tarun Mhanta · **Members:** Atharv Nimbargi, Shivprasad Dornal · **Track:** Visual Task Factory
 
 **Problem statement.** Which visual capabilities matter most in real-world applications, and how can we reliably test
 whether frontier models have them? We test one that network and security work depends on: following a cable

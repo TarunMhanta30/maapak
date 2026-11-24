@@ -70,7 +70,7 @@ def main():
     # 1 · project
     sl = prs.slides.add_slide(blank)
     _header(sl, 1, "30 seconds", "JAAL: can a frontier model follow one cable?")
-    _text(sl, 0.5, 1.15, 6.3, 0.5, "Tarun (solo) · Visual Task Factory · Innodata AI Hackathon 2026", 14, False, MUTED)
+    _text(sl, 0.5, 1.15, 6.3, 0.5, "Team Anonymous hackers · Tarun Mhanta (lead), Atharv Nimbargi, Shivprasad Dornal · Visual Task Factory", 14, False, MUTED)
     _text(sl, 0.5, 1.75, 6.3, 3.6, [
         "Our pipeline generates network-rack images with patch cords to test whether a model can follow one cord "
         "through crossings to the port it ends in, then use that answer.",
