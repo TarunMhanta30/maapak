@@ -1,0 +1,1 @@
+{"task_id": "gauge-read_value-d3-vintage-s01300", "template": "read_value", "seed": 1300, "difficulty": 3, "style": "vintage", "failed": ["legible_at_model_size"], "problems": ["legible_at_model_size: no printed number on the low side of g0:main reads back at model size"]}

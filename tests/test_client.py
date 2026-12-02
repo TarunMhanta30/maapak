@@ -130,3 +130,17 @@ def test_refused_requests_skip_the_model_after_two(tmp_path):
     with pytest.raises(ModelSkipped):
         c.call("m/a:free", "q3", b"png")
     assert len(sent) == 2
+
+
+def test_busy_replies_are_tried_again_in_a_later_pass(tmp_path):
+    from PIL import Image
+    from eval.run import evaluate
+    Image.new("RGB", (8, 8)).save(tmp_path / "x.png")
+    tasks = [{"task_id": f"t{i}", "question": f"What does PI-{i} read? Answers within ±0.1 bar count as correct.",
+              "answer": 4.2, "answer_type": "number", "tolerance_abs": 0.1, "question_type": "read_value",
+              "difficulty": 2, "style": "classic", "image": "x.png", "traps": []} for i in range(2)]
+    c, sent = client(tmp_path, [BUSY] * 6 + [OK, OK])
+    rows = evaluate(tasks, tmp_path, tmp_path / "res", ["m/a:free"], client=c, workers=1, passes=2,
+                    pass_pause=0, sleep=lambda s: None, log=lambda *a: None)
+    assert [r["status"] for r in rows] == ["ok", "ok"] and [r["correct"] for r in rows] == [1, 1]
+    assert c.replies == 2 and len(sent) == 8

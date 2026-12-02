@@ -36,6 +36,7 @@ def wilson(k: int, n: int, z: float = 1.96):
 
 
 READER = "MAAPAK reader"
+DIVS = (0.5, 1, 2, 4)
 
 
 def load_rows(results: Path) -> list[dict]:
@@ -49,6 +50,36 @@ def load_reader(results: Path) -> dict:
     if not f.exists():
         return {}
     return {r["task_id"]: r for r in json.loads(f.read_text(encoding="utf-8"))["rows"]}
+
+
+def _tolerance(results: Path, task_id: str):
+    """The tolerance of a numeric task, from the results folder's run config task folder."""
+    cache = _tolerance.__dict__.setdefault("cache", {})
+    key = str(results)
+    if key not in cache:
+        cfg = json.loads((results / "run_config.json").read_text(encoding="utf-8"))
+        folder = Path(cfg.get("task_folder", ""))
+        tols = {}
+        f = folder / "tasks.jsonl"
+        if f.exists():
+            for line in f.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    t = json.loads(line)
+                    tols[t["task_id"]] = t.get("tolerance_abs")
+        cache[key] = tols
+    v = cache[key].get(task_id)
+    return float(v) if v else None
+
+
+def _err(results: Path, r: dict):
+    """Error of one numeric answer in small divisions (from analysis.csv, or worked out for older files)."""
+    if r.get("err_divisions") not in ("", None):
+        return float(r["err_divisions"])
+    tol = _tolerance(results, r["task_id"])
+    try:
+        return abs(float(r["parsed"]) - float(r["ref_answer"])) / (2 * tol) if tol and r["parsed"] != "" else None
+    except (ValueError, TypeError):
+        return None
 
 
 def _fmt(v) -> str:
@@ -99,6 +130,15 @@ def summarise(results: Path) -> dict:
             out["per_template"][t][m] = [sum(v), len(v)]
         for lv, v in by_l.items():
             out["per_level"][lv][m] = [sum(v), len(v)]
+    # how far off the numeric answers were, in small divisions: the share within k divisions is the accuracy the
+    # model would get if the tolerance were k divisions instead of half a division
+    out["within_divisions"], out["median_miss_divisions"] = {}, {}
+    for m in models:
+        errs = [_err(results, r) for r in rows if r["model"] == m and r["question_type"] != "safety_panel"]
+        out["within_divisions"][m] = {str(k): [sum(e is not None and e <= k + 1e-9 for e in errs), len(errs)]
+                                      for k in DIVS}
+        miss = sorted(e for e in errs if e is not None and e > 0.5 + 1e-9)
+        out["median_miss_divisions"][m] = round(miss[len(miss) // 2], 2) if miss else None
     reader = load_reader(results)
     if reader:
         rr = [reader[t] for t in out["per_task"] if t in reader]
@@ -109,6 +149,14 @@ def summarise(results: Path) -> dict:
                          "abstained": sum(r["state"] == "abstained" for r in rr)}
         panel = [r for r in rr if r["type"] == "safety_panel"]
         out["unsafe_misses"][READER] = [sum(r["state"] == "wrong" for r in panel), len(panel)]
+        num = [r for r in rr if r["type"] != "safety_panel"]
+        errs = []
+        for r in num:
+            tol = next((d for d in [_tolerance(results, r["task_id"])] if d), None)
+            errs.append(abs(float(r["reader"]) - float(r["answer"])) / (2 * tol)
+                        if (r["state"] != "abstained" and tol and r["reader"] is not None) else None)
+        out["within_divisions"][READER] = {str(k): [sum(e is not None and e <= k + 1e-9 for e in errs), len(errs)]
+                                           for k in DIVS}
         for r in rr:
             out["per_template"][r["type"]].setdefault(READER, [0, 0])
             out["per_level"][str(r["level"])].setdefault(READER, [0, 0])
@@ -174,6 +222,17 @@ def markdown(s: dict, title: str = "Results") -> str:
     kinds = sorted({k for m in models for k in s["failure_modes"][m]})
     for k in kinds:
         L.append(f"| {MODE_NAMES.get(k, k)} | " + " | ".join(str(s['failure_modes'][m].get(k, 0)) for m in models) + " |")
+    wd = s.get("within_divisions") or {}
+    if wd and any(v["0.5"][1] for v in wd.values()):
+        L += ["", "How close the numeric answers were. Each column is the share of numeric answers within that many "
+              "small divisions of the true reading; the tolerance is half a division, so the first column is the "
+              "score. Read across a row to see how loose the tolerance would have to be:", "",
+              "| Model | " + " | ".join(f"within {k} div." for k in DIVS) + " | Median miss (div.) |",
+              "|---|" + "---|" * (len(DIVS) + 1)]
+        for m in [c for c in cols if c in wd]:
+            med = (s.get("median_miss_divisions") or {}).get(m)
+            L.append(f"| {_name(m)} | " + " | ".join(f"{wd[m][str(k)][0]}/{wd[m][str(k)][1]}" for k in DIVS)
+                     + f" | {'–' if med is None else med} |")
     L += ["", "| Task | Level | Reference | " + " | ".join(_name(m) for m in cols) + " |",
           "|---|---|---|" + "---|" * len(cols)]
     for tid, d in sorted(s["per_task"].items()):

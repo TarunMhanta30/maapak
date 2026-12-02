@@ -1,0 +1,43 @@
+{
+  "name": "panel_check",
+  "description": "After the pilot (generator 1.1.0): safety panels at every level, to check that the tighter margins still pass every check and that the MAAPAK reader still answers them. Rule all: every seed is built; the ones that fail a check are listed in rejected.jsonl.",
+  "rule": "all",
+  "entries": [
+    {
+      "template": "safety_panel",
+      "difficulty": 1,
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "template": "safety_panel",
+      "difficulty": 2,
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "template": "safety_panel",
+      "difficulty": 3,
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ]
+}

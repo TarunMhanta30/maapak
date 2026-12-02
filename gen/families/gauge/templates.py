@@ -21,7 +21,7 @@ from . import dial as D
 from .scale import CONVERSIONS, clean, fmt
 from .styles import (BRANDS, EQUIPMENT_C, EQUIPMENT_P, EQUIPMENT_T, HELD_OUT, STYLES, TUNING)
 
-GENERATOR_VERSION = "maapak-gauge-1.0.0"
+GENERATOR_VERSION = "maapak-gauge-1.1.0"
 TEMPLATES = ("read_value", "dual_scale", "peak_hold", "offset_scale", "safety_panel")
 TEMPLATE_INFO = {
     "read_value": "read one needle on one scale",
@@ -363,6 +363,9 @@ def t_safety_panel(rng, seed, level, style):
     tags = [f"B-{start + i}" for i in range(n)]
     u = rng.randint(0, n - 1)
     decoy = rng.choice([i for i in range(n) if i != u])
+    # 1.1.0, after the pilot: one safe boiler is a close call, just under its maximum, and the boiler that is over
+    # its maximum is over by 1-3 small divisions (it was 2-6, which the pilot model saw without reading the scale)
+    close = rng.choice([i for i in range(n) if i not in (u, decoy)])
     gauges, plates, fracs, limits, values = [], [], [], [], []
     spacing = 2.75
     for i, (pmin, pmax) in enumerate(ranges):
@@ -383,7 +386,10 @@ def t_safety_panel(rng, seed, level, style):
         m = ring["minor"]
         if i == u:
             s, p = _grid_pick(rng, ring, pmin, pmax, 0.0, 0.96, avoid_labels=False,
-                              ok=lambda s, p, L=L, m=m: L + 2 * m <= s <= L + 6 * m)
+                              ok=lambda s, p, L=L, m=m: L + 1 * m <= s <= L + 3 * m)
+        elif i == close:
+            s, p = _grid_pick(rng, ring, pmin, pmax, 0.08, 0.96, avoid_labels=False,
+                              ok=lambda s, p, L=L, m=m: L - 2 * m <= s <= L - 1 * m)
         else:
             s, p = _grid_pick(rng, ring, pmin, pmax, 0.08, 0.96, avoid_labels=False,
                               ok=lambda s, p, L=L, m=m: s <= L - 2 * m)

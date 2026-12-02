@@ -13,6 +13,8 @@
   reproduce  rebuild a task folder from its seeds, prove it is identical, then evaluate and score it
   fresh      build, check, evaluate and score one brand-new task end to end
   report     write summary.md / summary.json for a results folder
+  hand-check a person reads every reported gauge by eye before seeing the answer (docker run -it ...)
+  readme     write the README's Pilot results, Key findings and Hand check sections from the results
   check      run the organisers' Track 2 format checker on this repository
 """
 from __future__ import annotations
@@ -20,8 +22,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
+import threading
 from collections import Counter
 from pathlib import Path
 
@@ -195,6 +199,7 @@ def _run_reader(tasks, folder: Path, out: Path):
 
 
 def cmd_eval(a):
+    from eval.client import OpenRouter
     from eval.report import markdown, write_summary
     from eval.run import evaluate
     from .build import load_tasks
@@ -211,8 +216,23 @@ def cmd_eval(a):
     if real:
         print("  " + _quota_line())
     settings = {"temperature": 0, "max_tokens": a.max_tokens, "reasoning": {"effort": a.effort}}
-    evaluate(tasks, Path(a.tasks), out, models, settings, cache_dir=Path(a.cache), workers=a.workers,
-             blind=a.blind, allow_mock=a.allow_mock, max_calls=a.max_calls)
+    lock = threading.Lock()
+
+    def say(msg):
+        with lock:
+            print(msg, flush=True)
+    client = OpenRouter(Path(a.cache), settings, max_calls=a.max_calls, log=say)
+    rows = evaluate(tasks, Path(a.tasks), out, models, settings, workers=a.workers, blind=a.blind,
+                    allow_mock=a.allow_mock, passes=a.passes, client=client, log=say)
+    bad = [m for m in models if any(r["model"] == m and r["status"] != "ok" for r in rows)]
+    keep = [m for m in models if m not in bad]
+    if a.drop_incomplete and bad and keep:
+        print(f"leaving out of {out} the models with replies still missing: {', '.join(bad)}. Their replies so far "
+              f"stay cached: run again without --drop-incomplete later to add them. Rewriting from the cache:")
+        for m in bad:
+            shutil.rmtree(out / "raw" / m.replace("/", "__").replace(":", "_"), ignore_errors=True)
+        evaluate(tasks, Path(a.tasks), out, keep, settings, workers=a.workers, blind=a.blind,
+                 allow_mock=a.allow_mock, passes=1, client=client, log=lambda *x: None)
     if not a.no_reader and not a.blind:
         _run_reader(tasks, Path(a.tasks), out)
     s = write_summary(out, a.title)
@@ -303,7 +323,7 @@ def cmd_fresh(a):
         return 0
     settings = {"temperature": 0, "max_tokens": a.max_tokens, "reasoning": {"effort": a.effort}}
     evaluate([rec], out / "tasks", out / "results", _models(a.models), settings, cache_dir=Path(a.cache),
-             workers=a.workers, allow_mock=True, max_calls=a.max_calls)
+             workers=a.workers, allow_mock=True, max_calls=a.max_calls, passes=a.passes)
     if not a.no_reader:
         _run_reader([rec], out / "tasks", out / "results")
     s = write_summary(out / "results", f"Fresh task {rec['task_id']}")
@@ -315,6 +335,29 @@ def cmd_report(a):
     from eval.report import markdown, write_summary
     s = write_summary(Path(a.results), a.title)
     print(markdown(s, a.title))
+    return 0
+
+
+def cmd_hand_check(a):
+    from .handcheck import run, sheet
+    folder = Path(a.tasks)
+    if a.sheet:
+        print(f"wrote {sheet(folder, Path(a.out))}: open it, then run hand-check with --by \"Your Name\"")
+        return 0
+    if not a.by:
+        print("say who is checking: --by \"Your Name\"")
+        return 2
+    try:
+        run(folder, a.by, redo=a.redo)
+    except EOFError:
+        print("\nno keyboard input: run it with docker run -it (interactive), not docker run")
+        return 2
+    return 0
+
+
+def cmd_readme(a):
+    from .readme import update
+    update(ROOT if a.root is None else Path(a.root))
     return 0
 
 
@@ -334,8 +377,14 @@ def main(argv=None):
         p.add_argument("--effort", default="high", help="reasoning effort (default high)")
         p.add_argument("--workers", type=int, default=2, help="requests in flight at once (default 2)")
         p.add_argument("--max-calls", type=int, default=None,
-                       help="stop after this many requests in this run (protects the free daily limit)")
+                       help="stop after this many new replies in this run (protects the free daily limit, which "
+                            "counts replies)")
+        p.add_argument("--passes", type=int, default=3,
+                       help="passes over the replies still missing because a provider was busy (default 3; the "
+                            "pause before pass n is 90*(n-1) s)")
         p.add_argument("--no-reader", action="store_true", help="do not run the MAAPAK reader on the same tasks")
+        p.add_argument("--drop-incomplete", action="store_true",
+                       help="after the run, keep only the models that answered every task (the others stay cached)")
         p.add_argument("--cache", default=str(ROOT / "results" / "cache"))
         p.add_argument("--blind", action="store_true", help="send the question without the image")
         p.add_argument("--allow-mock", action="store_true")
@@ -406,6 +455,16 @@ def main(argv=None):
     p.add_argument("--results", required=True)
     p.add_argument("--title", default="Results")
     p.set_defaults(fn=cmd_report)
+    p = sub.add_parser("hand-check", help="a person reads each reported gauge by eye (use docker run -it)")
+    p.add_argument("--tasks", default="tasks/final")
+    p.add_argument("--sheet", action="store_true", help="only write the picture sheet out/handcheck/index.html")
+    p.add_argument("--out", default="out/handcheck")
+    p.add_argument("--by", default=None, help="the name of the person checking")
+    p.add_argument("--redo", action="store_true", help="ask again for tasks already checked")
+    p.set_defaults(fn=cmd_hand_check)
+    p = sub.add_parser("readme", help="write the README sections that come from the results")
+    p.add_argument("--root", default=None)
+    p.set_defaults(fn=cmd_readme)
     p = sub.add_parser("check", help="run the organisers' format checker")
     p.add_argument("target", nargs="?", default=str(ROOT))
     p.add_argument("--strict", action="store_true")

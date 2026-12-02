@@ -4,6 +4,8 @@ Free models (IDs ending in :free) allow 20 requests a minute, and 50 a day on an
 credits; a failed attempt can count toward the daily limit too. So this client:
 
   - caches every complete reply under (model, prompt, image SHA-256, settings): a re-run sends only what is missing;
+  - counts only complete replies toward --max-calls: in our pilot, 16 requests were sent and the key's daily
+    count went up by 10, the number of complete replies (a provider's 429 did not count);
   - starts requests at least 3.2 s apart (under 20 a minute);
   - stops the whole run as soon as the daily limit is reached (QuotaExhausted) instead of retrying into it;
   - retries a busy provider (an upstream 429, a 5xx, a timeout, an empty reply) at most twice;
@@ -181,9 +183,17 @@ class OpenRouter:
         self.lock = threading.Lock()
         self.sent = 0                    # requests actually sent in this run (each one may count toward the quota)
         self.cached = 0
+        self.replies = 0                 # complete new replies in this run (what the free daily limit counts)
         self.fail_streak: dict[str, int] = {}
-        self.skipped: dict[str, str] = {}
+        self.skipped: dict[str, str] = {}   # busy for now: cleared before the next pass
+        self.gone: dict[str, str] = {}      # refused or not found: not tried again in this run
         self.stop_reason = ""
+
+    def new_pass(self):
+        """Give busy models another chance (a later pass, after a pause)."""
+        with self.lock:
+            self.skipped.clear()
+            self.fail_streak.clear()
 
     # ---- settings per model ----------------------------------------------------------------------------------
     def _ensure_limits(self):
@@ -223,6 +233,8 @@ class OpenRouter:
             return hit
         if self.stop_reason:
             raise QuotaExhausted(self.stop_reason)
+        if model in self.gone:
+            raise ModelSkipped(self.gone[model])
         if model in self.skipped:
             raise ModelSkipped(self.skipped[model])
         key = _api_key()
@@ -250,8 +262,8 @@ class OpenRouter:
             with self.lock:
                 if self.stop_reason:
                     raise QuotaExhausted(self.stop_reason)
-                if self.max_calls is not None and self.sent >= self.max_calls:
-                    self.stop_reason = f"this run's limit of {self.max_calls} requests was reached"
+                if self.max_calls is not None and self.replies >= self.max_calls:
+                    self.stop_reason = f"this run's limit of {self.max_calls} new replies was reached"
                     raise QuotaExhausted(self.stop_reason)
                 self.sent += 1
             self.wait_turn()
@@ -276,6 +288,7 @@ class OpenRouter:
                                                                              encoding="utf-8")
                     with self.lock:
                         self.fail_streak[model] = 0
+                        self.replies += 1
                     out["_cached"] = False
                     return out
                 kind, payload = "busy", {"error": {"message": "empty reply (no text and not cut off)"}}
@@ -291,10 +304,13 @@ class OpenRouter:
                                         "run the same command again then: finished replies are cached")
                 raise QuotaExhausted(self.stop_reason)
             if kind == "fatal":
-                if status == 404:
-                    with self.lock:
-                        self.skipped[model] = f"{model} is not available on OpenRouter now ({last[:120]})"
-                self._failed(model)
+                with self.lock:
+                    if status == 404:
+                        self.gone[model] = f"{model} is not available on OpenRouter now ({last[:120]})"
+                    self.fail_streak[model] = self.fail_streak.get(model, 0) + 1
+                    if self.fail_streak[model] >= self.skip_after and model not in self.gone:
+                        self.gone[model] = f"{model} refused {self.fail_streak[model]} requests in a row ({last[:120]})"
+                        self.log(f"    DROPPING {model} for this run: {last[:100]}")
                 raise CallFailed(last)
             if kind == "minute":
                 minute_waits += 1
@@ -321,9 +337,10 @@ class OpenRouter:
         with self.lock:
             self.fail_streak[model] = self.fail_streak.get(model, 0) + 1
             if self.fail_streak[model] >= self.skip_after and model not in self.skipped:
-                self.skipped[model] = (f"{model} failed {self.fail_streak[model]} calls in a row (busy free provider "
-                                       f"or a refused request); skipped for the rest of this run")
-                self.log(f"    SKIPPING {model}: {self.fail_streak[model]} calls in a row failed. Try it again later.")
+                self.skipped[model] = (f"{model}: its free provider was busy for {self.fail_streak[model]} calls in "
+                                       f"a row")
+                self.log(f"    pausing {model}: busy for {self.fail_streak[model]} calls in a row (tried again in "
+                         f"the next pass)")
 
 
 def reply_text(resp: dict) -> tuple[str, str, dict]:

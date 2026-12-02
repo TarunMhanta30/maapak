@@ -75,7 +75,7 @@ over to dials it has not seen.
 | `schema` | fields and types; a number answer has `tolerance_abs` and the question states it |
 | `data_first` | the data JSON is unchanged, and re-rendering it reproduces the image pixel for pixel |
 | `independent_answer` | separately written code re-reads the dial from the data (printed numbers and pointer angles, the scale chosen by the question's own unit) and gets the same answer |
-| `unique_answer` | exactly one pointer and one scale fit the question; on a panel exactly one boiler is over, all at least two ticks from their limits |
+| `unique_answer` | exactly one pointer and one scale fit the question; on a panel exactly one boiler is over, all at least one small tick (twice the numeric tolerance) from their limits |
 | `reader_agrees` | MAAPAK's reader, given only the image and the question, gives the same answer or says CHECK MANUALLY; a confident different answer fails the task |
 | `render_matches_data` | each pointer is found in the clean render within 1° of the data |
 | `fair_geometry` | tilt ≤ 40°, nothing cut off, no overlapping text, glare < 0.3 over what the answer needs, a readable number on each side of the pointer, ticks ≥ 4.5 px apart at model size |
@@ -115,22 +115,58 @@ abstaining, by question type, level and style, with the held-out style shown sep
 
 Each type targets a known weakness: precise angle reading between printed numbers, choosing the right scale
 or pointer, reasoning about a scale that does not start at zero, and comparing values rather than needle
-angles. Camera tilt, glare, blur and noise rise with the level. Which of these actually make the models fail
-is measured in Step 3.
+angles. Camera tilt, glare, blur and noise rise with the level. Every needle sits at least one tolerance away
+from every printed number, so the nearest printed number is never a right answer, and every task lists the
+misreadings it sets as traps (computed with the answer), so each wrong answer can be named. What actually made
+the models fail was measured: see Pilot results (which also led to the one generator change, a harder safety
+panel) and Key findings.
 
 ## Pilot results
 
-To be filled in Step 3: the pilot set (`configs/pilot.json`, every question type at level 1 and level 3, seeds
-that the reported set does not use) is run on free vision models before the reported set is evaluated. Its
-scores, and any generator change made because of them, go here.
+The pilot ran before the reported set was built: `configs/pilot.json`, 10 tasks (every question type at level 1 and level 3, on seeds the reported set does not use), generator 1.0.0, temperature 0, run 2026-12-02 10:21 UTC. Results: `results/pilot/` (summary, raw replies, retries).
+
+| Model | Correct | Level 1 | Level 3 | Wrong answers that were the printed number nearest the needle |
+|---|---|---|---|---|
+| `nvidia/nemotron-3.5-super-vl:free` | 3/10 | 1/5 | 2/5 | 5 of 7 |
+| `google/gemma-4-26b-a4b-it:free` | no reply: its free provider answered every request with HTTP 429 (rate limited) | | | |
+| MAAPAK reader (local, not a language model) | 9/10 | 5/5 | 4/5 | never confidently wrong (1 CHECK MANUALLY) |
+
+What the pilot showed, and what we changed because of it:
+
+- **Reading between the printed numbers is the weakness.** 5 of the 7 wrong answers of `nemotron-3.5-super-vl:free` were the printed number nearest the needle. No change was needed: every numeric needle already sits at least one tolerance away from every printed number.
+- **Camera angle and glare did not decide it.** 1/5 correct straight on (level 1) against 2/5 at 24-36° tilt with glare (level 3). The levels were kept as they were; the reported set uses levels 2 and 3.
+- **The safety panel was too easy: 2/2 solved.** The boiler over its maximum was 2-6 small divisions above it, which can be seen without reading the scale. **Generator 1.1.0** puts it 1-3 divisions above, makes one safe boiler a close call 1-2 divisions below its maximum, and sets the fairness margin of the `unique_answer` check to one small division, twice the tolerance of the numeric questions (it was two). Panels built with 1.1.0 from `configs/panel_check.json` still pass every check (13 accepted), and the MAAPAK reader answered 12 of them correctly and was wrong 0 times (1 CHECK MANUALLY; `results/pilot/panel_check/`).
+- The reported set (`tasks/final`) was built with 1.1.0, after these changes. Its seeds and its rule (the first seed from a fixed start that passes every check) were fixed in Step 1, before any model was run.
+- `google/gemma-4-26b-a4b-it:free` gave no reply in the pilot (its free provider was rate limited), so the reported run also tries other free vision models.
 
 ## Key findings
 
-To be filled in Step 3.
+Measured on the 10 reported tasks (`results/final`, generator 1.1.0, temperature 0, run 2026-12-02 11:45 UTC) with 1 free vision models. Every table is in `results/final/summary.md`; every raw reply is in `results/final/raw/`.
+
+1. **Free vision models cannot be trusted to read a gauge.** Correct answers: `nemotron-3.5-super-vl:free` 3/10 (95% CI 11%-60%). The MAAPAK reader, which measures the needle angle and the printed scale, read 10/10 correctly and was confidently wrong 0 times (it said CHECK MANUALLY 0 times).
+2. **They do not read between the printed numbers.** 4 of the 7 wrong numeric answers were the printed number nearest the needle. A wrong reading missed by a median of `nemotron-3.5-super-vl:free` 1.0 small divisions (the tolerance is half a division). Even with a tolerance four times looser, two divisions, the numeric answers within it would be: `nemotron-3.5-super-vl:free` 7/8.
+3. **Camera angle and glare are not the main problem; the dial is.** By level: level 2: `nemotron-3.5-super-vl:free` 2/5; level 3: `nemotron-3.5-super-vl:free` 1/5. In the pilot, straight-on gauges with no glare (level 1) were no easier: `nemotron-3.5-super-vl:free` 1/5.
+4. **On the safety panel, a wrong answer is a missed alarm.** Exactly one boiler is over its maximum; naming any other boiler gives the real one an all-clear. Missed: `nemotron-3.5-super-vl:free` 0 of 2 panels; MAAPAK reader 0 of 2.
+6. 1 replies had no final `ANSWER:` line and were scored wrong (the full replies are kept in `results/final/raw/`).
+
+10 tasks give wide confidence intervals (shown above): read these findings as how the models failed on these tasks, not as a leaderboard.
 
 ## Hand check
 
-To be filled in Step 3: every reported task is checked by a person against its image.
+Every reported task was read by eye by a team member (Tarun Mhanta), from the image alone, before the reference answer was shown (`hand-check` command; the person types a reading, then sees the reference). The readings are kept in `tasks/final/hand_check.json`.
+
+| Task | Read by eye | Reference | Result | Note |
+|---|---|---|---|---|
+| `gauge-read_value-d2-classic-s01200` | ya its correct | 2.875 ± 0.25 kg/cm² | **different** | PI-496 |
+| `gauge-read_value-d3-vintage-s01301` | Almost 1.1 | 1.075 ± 0.05 bar | **different** | PI-386 |
+| `gauge-dual_scale-d2-vintage-s11200` | Yeah the needle is A little bit above 70 kg/cm | 5.125 ± 0.25 kg/cm² | **different** | PI-395 |
+| `gauge-dual_scale-d3-vintage-s11300` | PSI | 14.375 ± 0.25 bar | **different** | PI-248 |
+| `gauge-peak_hold-d2-vintage-s21200` | 30 | 30.0 ± 2.5 psi | agrees |  |
+| `gauge-peak_hold-d3-classic-s21300` | I think 4.60 | 4.625 ± 0.25 kg/cm² | **different** | PI-444 |
+| `gauge-offset_scale-d2-modern-s31200` | 64 | 63.75 ± 2.5 °C | agrees |  |
+| `gauge-offset_scale-d3-vintage-s31300` | 2.3 ABOVE LITTLE BIT | 2.65 ± 0.1 bar | **different** | PI-129 |
+| `gauge-safety_panel-d2-modern-s41200` | I think B-4 | B-6 | **different** | Yeah you are correct. It is 8.6 in B-6 |
+| `gauge-safety_panel-d3-modern-s41300` | B-6 | B-5 | **different** | B-5 |
 
 ## Run in Docker
 
@@ -168,11 +204,18 @@ docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak eval --tasks tasks
 # the MAAPAK reader: score it on a task folder, or read any gauge photo (stage images go to out/read)
 docker run --rm -v "${PWD}:/app" maapak reader-eval --tasks tasks/sample20
 docker run --rm -v "${PWD}:/app" maapak read --image path/to/gauge.png --limit 8
+# hand check: a person reads every reported gauge by eye before seeing the answer (interactive, so docker run -it)
+docker run --rm -v "${PWD}:/app" maapak hand-check --tasks tasks/final --sheet
+docker run -it --rm -v "${PWD}:/app" maapak hand-check --tasks tasks/final --by "Your Name"
+# write the README's Pilot results, Key findings and Hand check sections from the results folders
+docker run --rm -v "${PWD}:/app" maapak readme
 ```
 
-Free OpenRouter models allow 20 requests a minute and 50 a day per account (a failed attempt can count too).
-The client keeps requests 3.2 s apart, stops at once when the daily limit is reached, retries a busy provider
-at most twice, and caches every complete reply, so running the same command again sends only what is missing.
+Free OpenRouter models allow 20 requests a minute and 50 a day per account. The client starts requests at
+least 3.2 s apart, stops at once when the daily limit is reached, and caches every complete reply, so running
+the same command again sends only what is missing. A busy provider (HTTP 429 from the model's host) is retried
+twice per request and again in up to two later passes; in our runs those 429s did not count toward the daily
+limit. `--drop-incomplete` keeps in the results folder only the models that answered every task.
 
 ## Reused components
 
@@ -189,8 +232,10 @@ at most twice, and caches every complete reply, so running the same command agai
 
 ## Manual interventions
 
-None in the generated tasks: every task is produced and checked by the pipeline. Rejected tasks are logged in
-`rejected.jsonl` with the reasons.
+None in the generated tasks: every task is produced and checked by the pipeline, and no task, image or answer
+was edited by hand. Rejected tasks are logged in `rejected.jsonl` with the reasons. The generator was changed
+once because of the pilot (1.0.0 to 1.1.0, see Pilot results), before the reported set was built. The hand
+check is a person reading each image; it changes nothing.
 
 ## Limitations
 
@@ -198,6 +243,11 @@ None in the generated tasks: every task is produced and checked by the pipeline.
 - The images are synthetic. Neither the models nor the MAAPAK reader have been measured on real plant photos
   yet; `read` accepts any photo, but its accuracy on real photos is not claimed.
 - Images are byte-identical only when rendered inside the Docker image (fonts and libraries are pinned there).
+- Only free OpenRouter vision models were evaluated (we had no budget for paid frontier models). Free models
+  allow 50 requests a day, and their providers are often busy, so a model that never answered is reported as
+  such rather than scored. Paid frontier models may do better; the same commands run them with `--models`.
+- 10 reported tasks (as the guide asks) give wide confidence intervals; the pilot and the per-trap analysis
+  show how the models fail, not a precise ranking.
 
 ## Team contributions
 

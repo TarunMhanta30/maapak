@@ -35,6 +35,14 @@ How the wrong answers went wrong (each trap is a specific misreading, computed w
 | gave the nearest printed number instead of reading between the numbers | 5 | 0 |
 | wrong answer not matching a known failure mode | 2 | 0 |
 
+How close the numeric answers were. Each column is the share of numeric answers within that many small divisions of the true reading; the tolerance is half a division, so the first column is the score. Read across a row to see how loose the tolerance would have to be:
+
+| Model | within 0.5 div. | within 1 div. | within 2 div. | within 4 div. | Median miss (div.) |
+|---|---|---|---|---|---|
+| nemotron-3.5-super-vl:free | 1/8 | 4/8 | 8/8 | 8/8 | 1.5 |
+| gemma-4-26b-a4b-it:free | 0/8 | 0/8 | 0/8 | 0/8 | – |
+| MAAPAK reader | 8/8 | 8/8 | 8/8 | 8/8 | – |
+
 | Task | Level | Reference | nemotron-3.5-super-vl:free | gemma-4-26b-a4b-it:free | MAAPAK reader |
 |---|---|---|---|---|---|
 | `gauge-dual_scale-d1-classic-s10601` | 1 | 130.0 | ✗ 150 (nearest_number) | ✗ ∅ (api_error) | ✓ 130.002 |

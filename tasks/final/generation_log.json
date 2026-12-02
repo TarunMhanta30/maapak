@@ -1,0 +1,78 @@
+{
+  "generated": 11,
+  "generation_failed": 0,
+  "accepted": 10,
+  "rejected_by": {
+    "legible_at_model_size": 1
+  },
+  "seconds": 80.9,
+  "spec": {
+    "name": "final",
+    "description": "The 10 reported tasks: every question type at level 2 and level 3. Rule first_valid from seed 1000, fixed before any model is run.",
+    "rule": "first_valid",
+    "max_seeds_per_entry": 60,
+    "entries": [
+      {
+        "template": "read_value",
+        "difficulty": 2,
+        "seed_start": 1200,
+        "n": 1
+      },
+      {
+        "template": "read_value",
+        "difficulty": 3,
+        "seed_start": 1300,
+        "n": 1
+      },
+      {
+        "template": "dual_scale",
+        "difficulty": 2,
+        "seed_start": 11200,
+        "n": 1
+      },
+      {
+        "template": "dual_scale",
+        "difficulty": 3,
+        "seed_start": 11300,
+        "n": 1
+      },
+      {
+        "template": "peak_hold",
+        "difficulty": 2,
+        "seed_start": 21200,
+        "n": 1
+      },
+      {
+        "template": "peak_hold",
+        "difficulty": 3,
+        "seed_start": 21300,
+        "n": 1
+      },
+      {
+        "template": "offset_scale",
+        "difficulty": 2,
+        "seed_start": 31200,
+        "n": 1
+      },
+      {
+        "template": "offset_scale",
+        "difficulty": 3,
+        "seed_start": 31300,
+        "n": 1
+      },
+      {
+        "template": "safety_panel",
+        "difficulty": 2,
+        "seed_start": 41200,
+        "n": 1
+      },
+      {
+        "template": "safety_panel",
+        "difficulty": 3,
+        "seed_start": 41300,
+        "n": 1
+      }
+    ]
+  },
+  "generator_version": "maapak-gauge-1.1.0"
+}

@@ -8,7 +8,7 @@ are logged; it is never counted as a model failure.
   independent_answer     a separately written solver re-reads the dial from the data (printed numbers and
                          pointer angles) and must get the same answer
   unique_answer          exactly one pointer and one scale match the question; on a panel exactly one
-                         boiler is over its maximum, every gauge at least two small ticks from its limit
+                         boiler is over its maximum, every gauge at least one small tick (twice the numeric tolerance) from its limit
   reader_agrees          MAAPAK's reader, given only the PNG and the question, either gives the same answer
                          (within tolerance) or abstains; a confident different answer fails the task
   render_matches_data    each pointer is found in the clean render within 1 degree of the data
@@ -135,12 +135,12 @@ def _unique(data: dict) -> dict:
             v = solver.ring_reading(ring, mains[0]["angle"])
             if v > limit:
                 over.append(g["tag"])
-            if abs(v - limit) < 2 * m - 1e-9:
+            if abs(v - limit) < 1 * m - 1e-9:   # one small tick = 2x the numeric tolerance (1.1.0; was 2)
                 close.append(g["tag"])
         if len(over) != 1:
             probs.append(f"{len(over)} boilers are over their maximum (need exactly 1)")
         if close:
-            probs.append("within two small ticks of the limit: " + ", ".join(close))
+            probs.append("within one small tick of the limit: " + ", ".join(close))
         tags = [g["tag"] for g in sc["gauges"]]
         if len(set(tags)) != len(tags):
             probs.append("two gauges share a tag")

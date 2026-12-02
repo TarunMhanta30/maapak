@@ -1,0 +1,239 @@
+{
+  "rows": [
+    {
+      "task_id": "gauge-read_value-d2-classic-s01200",
+      "type": "read_value",
+      "level": 2,
+      "style": "classic",
+      "state": "correct",
+      "answer": 2.875,
+      "reader": 2.8774772936056174,
+      "reason": "",
+      "seconds": 2.96
+    },
+    {
+      "task_id": "gauge-read_value-d3-vintage-s01301",
+      "type": "read_value",
+      "level": 3,
+      "style": "vintage",
+      "state": "correct",
+      "answer": 1.075,
+      "reader": 1.0751506251204814,
+      "reason": "",
+      "seconds": 1.18
+    },
+    {
+      "task_id": "gauge-dual_scale-d2-vintage-s11200",
+      "type": "dual_scale",
+      "level": 2,
+      "style": "vintage",
+      "state": "correct",
+      "answer": 5.125,
+      "reader": 5.1199065467975835,
+      "reason": "",
+      "seconds": 2.11
+    },
+    {
+      "task_id": "gauge-dual_scale-d3-vintage-s11300",
+      "type": "dual_scale",
+      "level": 3,
+      "style": "vintage",
+      "state": "correct",
+      "answer": 14.375,
+      "reader": 14.372429372710782,
+      "reason": "",
+      "seconds": 1.93
+    },
+    {
+      "task_id": "gauge-peak_hold-d2-vintage-s21200",
+      "type": "peak_hold",
+      "level": 2,
+      "style": "vintage",
+      "state": "correct",
+      "answer": 30.0,
+      "reader": 29.996915350567967,
+      "reason": "",
+      "seconds": 1.8
+    },
+    {
+      "task_id": "gauge-peak_hold-d3-classic-s21300",
+      "type": "peak_hold",
+      "level": 3,
+      "style": "classic",
+      "state": "correct",
+      "answer": 4.625,
+      "reader": 4.625650656830503,
+      "reason": "",
+      "seconds": 1.69
+    },
+    {
+      "task_id": "gauge-offset_scale-d2-modern-s31200",
+      "type": "offset_scale",
+      "level": 2,
+      "style": "modern",
+      "state": "correct",
+      "answer": 63.75,
+      "reader": 63.756223833755925,
+      "reason": "",
+      "seconds": 2.58
+    },
+    {
+      "task_id": "gauge-offset_scale-d3-vintage-s31300",
+      "type": "offset_scale",
+      "level": 3,
+      "style": "vintage",
+      "state": "correct",
+      "answer": 2.65,
+      "reader": 2.6481653228369755,
+      "reason": "",
+      "seconds": 1.94
+    },
+    {
+      "task_id": "gauge-safety_panel-d2-modern-s41200",
+      "type": "safety_panel",
+      "level": 2,
+      "style": "modern",
+      "state": "correct",
+      "answer": "B-6",
+      "reader": "B-6",
+      "reason": "",
+      "seconds": 6.99
+    },
+    {
+      "task_id": "gauge-safety_panel-d3-modern-s41300",
+      "type": "safety_panel",
+      "level": 3,
+      "style": "modern",
+      "state": "correct",
+      "answer": "B-5",
+      "reader": "B-5",
+      "reason": "",
+      "seconds": 8.83
+    }
+  ],
+  "summary": {
+    "all": {
+      "tasks": 10,
+      "correct": 10,
+      "wrong": 0,
+      "abstained": 0,
+      "accuracy_overall": 1.0,
+      "coverage": 1.0,
+      "accuracy_when_answering": 1.0
+    },
+    "tuning_styles": {
+      "tasks": 10,
+      "correct": 10,
+      "wrong": 0,
+      "abstained": 0,
+      "accuracy_overall": 1.0,
+      "coverage": 1.0,
+      "accuracy_when_answering": 1.0
+    },
+    "held_out_styles": {
+      "tasks": 0,
+      "correct": 0,
+      "wrong": 0,
+      "abstained": 0,
+      "accuracy_overall": null,
+      "coverage": null,
+      "accuracy_when_answering": null
+    },
+    "by_type": {
+      "dual_scale": {
+        "tasks": 2,
+        "correct": 2,
+        "wrong": 0,
+        "abstained": 0,
+        "accuracy_overall": 1.0,
+        "coverage": 1.0,
+        "accuracy_when_answering": 1.0
+      },
+      "offset_scale": {
+        "tasks": 2,
+        "correct": 2,
+        "wrong": 0,
+        "abstained": 0,
+        "accuracy_overall": 1.0,
+        "coverage": 1.0,
+        "accuracy_when_answering": 1.0
+      },
+      "peak_hold": {
+        "tasks": 2,
+        "correct": 2,
+        "wrong": 0,
+        "abstained": 0,
+        "accuracy_overall": 1.0,
+        "coverage": 1.0,
+        "accuracy_when_answering": 1.0
+      },
+      "read_value": {
+        "tasks": 2,
+        "correct": 2,
+        "wrong": 0,
+        "abstained": 0,
+        "accuracy_overall": 1.0,
+        "coverage": 1.0,
+        "accuracy_when_answering": 1.0
+      },
+      "safety_panel": {
+        "tasks": 2,
+        "correct": 2,
+        "wrong": 0,
+        "abstained": 0,
+        "accuracy_overall": 1.0,
+        "coverage": 1.0,
+        "accuracy_when_answering": 1.0
+      }
+    },
+    "by_level": {
+      "2": {
+        "tasks": 5,
+        "correct": 5,
+        "wrong": 0,
+        "abstained": 0,
+        "accuracy_overall": 1.0,
+        "coverage": 1.0,
+        "accuracy_when_answering": 1.0
+      },
+      "3": {
+        "tasks": 5,
+        "correct": 5,
+        "wrong": 0,
+        "abstained": 0,
+        "accuracy_overall": 1.0,
+        "coverage": 1.0,
+        "accuracy_when_answering": 1.0
+      }
+    },
+    "by_style": {
+      "classic": {
+        "tasks": 2,
+        "correct": 2,
+        "wrong": 0,
+        "abstained": 0,
+        "accuracy_overall": 1.0,
+        "coverage": 1.0,
+        "accuracy_when_answering": 1.0
+      },
+      "modern": {
+        "tasks": 3,
+        "correct": 3,
+        "wrong": 0,
+        "abstained": 0,
+        "accuracy_overall": 1.0,
+        "coverage": 1.0,
+        "accuracy_when_answering": 1.0
+      },
+      "vintage": {
+        "tasks": 5,
+        "correct": 5,
+        "wrong": 0,
+        "abstained": 0,
+        "accuracy_overall": 1.0,
+        "coverage": 1.0,
+        "accuracy_when_answering": 1.0
+      }
+    }
+  }
+}

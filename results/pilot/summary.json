@@ -416,6 +416,66 @@
     }
   },
   "complete": false,
+  "within_divisions": {
+    "nvidia/nemotron-3.5-super-vl:free": {
+      "0.5": [
+        1,
+        8
+      ],
+      "1": [
+        4,
+        8
+      ],
+      "2": [
+        8,
+        8
+      ],
+      "4": [
+        8,
+        8
+      ]
+    },
+    "google/gemma-4-26b-a4b-it:free": {
+      "0.5": [
+        0,
+        8
+      ],
+      "1": [
+        0,
+        8
+      ],
+      "2": [
+        0,
+        8
+      ],
+      "4": [
+        0,
+        8
+      ]
+    },
+    "MAAPAK reader": {
+      "0.5": [
+        8,
+        8
+      ],
+      "1": [
+        8,
+        8
+      ],
+      "2": [
+        8,
+        8
+      ],
+      "4": [
+        8,
+        8
+      ]
+    }
+  },
+  "median_miss_divisions": {
+    "nvidia/nemotron-3.5-super-vl:free": 1.5,
+    "google/gemma-4-26b-a4b-it:free": null
+  },
   "reader": {
     "correct": 9,
     "n": 10,
