@@ -94,13 +94,14 @@ def pilot_section(s: dict, panel: dict | None = None) -> str:
     return "\n".join(L)
 
 
-def findings_section(s: dict, pilot: dict | None) -> str:
+def findings_section(s: dict, pilot: dict | None, name=None) -> str:
+    name = name or (lambda m: f"`{short(m)}`")
     ok = _complete_models(s)
     if not ok:
         return ""
     best = max(ok, key=lambda m: s["per_model"][m]["correct"])
     n = s["per_model"][best]["n"]
-    scores = ", ".join(f"`{short(m)}` {s['per_model'][m]['correct']}/{n} (95% CI {s['per_model'][m]['ci95'][0]:.0%}-"
+    scores = ", ".join(f"{name(m)} {s['per_model'][m]['correct']}/{n} (95% CI {s['per_model'][m]['ci95'][0]:.0%}-"
                        f"{s['per_model'][m]['ci95'][1]:.0%})" for m in ok)
     r = s.get("reader")
     L = [f"Measured on the {s['n_tasks']} reported tasks (`results/final`, generator 1.1.0, temperature 0, run "
@@ -112,7 +113,7 @@ def findings_section(s: dict, pilot: dict | None) -> str:
             else "The best free vision model reads most gauges, but not all.")
     line = f"1. **{head}** Correct answers: {scores}."
     if r:
-        line += (f" The MAAPAK reader, which measures the needle angle and the printed scale, read {r['correct']}/"
+        line += (f" The MAAPAK reader, which measures the needle angle against the printed scale, read {r['correct']}/"
                  f"{r['n']} correctly and was confidently wrong {r['wrong']} times (it said CHECK MANUALLY "
                  f"{r['abstained']} times).")
     L.append(line)
@@ -121,38 +122,58 @@ def findings_section(s: dict, pilot: dict | None) -> str:
     near = sum(s["failure_modes"][m].get("nearest_number", 0) for m in ok)
     wd = s.get("within_divisions", {})
     if wrong_num:
-        meds = [f"`{short(m)}` {s['median_miss_divisions'][m]}" for m in ok
-                if s.get("median_miss_divisions", {}).get(m) is not None]
-        within2 = ", ".join(f"`{short(m)}` {_frac(wd[m]['2'])}" for m in ok if m in wd)
-        head2 = ("They do not read between the printed numbers." if near * 3 >= wrong_num
+        close = [m for m in ok if m in wd and wd[m]["1"][0] > wd[m]["0.5"][0]]
+        head2 = ("They get near the needle, but not to the last small division." if close
+                 else "They do not read between the printed numbers." if near * 3 >= wrong_num
                  else "Their numeric readings miss by whole divisions.")
-        L.append(f"2. **{head2}** {near} of the {wrong_num} wrong numeric "
-                 f"answers were the printed number nearest the needle. A wrong reading missed by a median of "
-                 f"{', '.join(meds) or '–'} small divisions (the tolerance is half a division). Even with a "
-                 f"tolerance four times looser, two divisions, the numeric answers within it would be: {within2}.")
+        parts = [f"{near} of the {wrong_num} wrong numeric answers were the printed number nearest the needle."]
+        if close:
+            parts.append("Within one small division of the true reading: " + ", ".join(
+                f"{name(m)} {_frac(wd[m]['1'])}" for m in close) + "; within the tolerance (half a division): " +
+                ", ".join(f"{name(m)} {_frac(wd[m]['0.5'])}" for m in close) + ".")
+        meds = [f"{name(m)} {s['median_miss_divisions'][m]}" for m in ok
+                if s.get("median_miss_divisions", {}).get(m) is not None]
+        if meds:
+            parts.append(f"A wrong reading missed by a median of {', '.join(meds)} small divisions.")
+        L.append(f"2. **{head2}** " + " ".join(parts))
     lv = s["per_level"]
-    lvl = "; ".join(f"{LEVELS[k].split(' (')[0]}: " + ", ".join(f"`{short(m)}` {_frac(lv[k].get(m))}" for m in ok)
+    lvl = "; ".join(f"{LEVELS[k].split(' (')[0]}: " + ", ".join(f"{name(m)} {_frac(lv[k].get(m))}" for m in ok)
                     for k in lv)
     extra = ""
     if pilot:
         pm = [m for m in ok if m in pilot["models"] and pilot["per_model"][m]["incomplete"] == 0]
         if pm:
             extra = (" In the pilot, straight-on gauges with no glare (level 1) were no easier: " + ", ".join(
-                f"`{short(m)}` {_frac(pilot['per_level'].get('1', {}).get(m))}" for m in pm) + ".")
+                f"{name(m)} {_frac(pilot['per_level'].get('1', {}).get(m))}" for m in pm) + ".")
     acc = {k: (sum(lv[k].get(m, [0, 0])[0] for m in ok), sum(lv[k].get(m, [0, 0])[1] for m in ok)) for k in lv}
     a2, a3 = (acc[k][0] / acc[k][1] if k in acc and acc[k][1] else None for k in ("2", "3"))
-    if a2 is not None and a3 is not None and a3 < a2 - 0.2:
-        head3 = "Steeper tilt and glare made it worse."
-    else:
-        head3 = "Camera angle and glare are not the main problem; the dial is."
+    head3 = ("Steeper tilt and glare made it worse." if a2 is not None and a3 is not None and a3 < a2 - 0.2
+             else "Camera angle and glare are not the main problem; the dial is.")
     L.append(f"3. **{head3}** By level: {lvl}.{extra}")
+    panel = {m: s["per_template"].get("safety_panel", {}).get(m) for m in ok}
+    numeric = {m: [sum(v[0] for t, d in s["per_template"].items() if t != "safety_panel" for mm, v in d.items()
+                       if mm == m), sum(v[1] for t, d in s["per_template"].items() if t != "safety_panel"
+                                        for mm, v in d.items() if mm == m)] for m in ok}
+    easier = [m for m in ok if panel.get(m) and panel[m][1] and numeric[m][1]
+              and panel[m][0] / panel[m][1] >= 0.5 > numeric[m][0] / numeric[m][1]]
     um = {m: v for m, v in s.get("unsafe_misses", {}).items() if m in ok and v[1]}
     if um:
-        L.append("4. **On the safety panel, a wrong answer is a missed alarm.** Exactly one boiler is over its maximum; "
-                 "naming any other boiler gives the real one an all-clear. Missed: " + ", ".join(
-                     f"`{short(m)}` {v[0]} of {v[1]} panels" for m, v in um.items())
-                 + (f"; MAAPAK reader {s['unsafe_misses'][READER][0]} of {s['unsafe_misses'][READER][1]}"
-                    if READER in s.get("unsafe_misses", {}) else "") + ".")
+        miss = ", ".join(f"{name(m)} {v[0]} of {v[1]} panels" for m, v in um.items()) + (
+            f"; MAAPAK reader {s['unsafe_misses'][READER][0]} of {s['unsafe_misses'][READER][1]}"
+            if READER in s.get("unsafe_misses", {}) else "")
+        if easier:
+            def pil(m):
+                v = (pilot or {}).get("per_template", {}).get("safety_panel", {}).get(m)
+                inc = (pilot or {}).get("per_model", {}).get(m, {}).get("incomplete", 1)
+                return f" (pilot, before the margin was tightened: {_frac(v)})" if v and v[1] and not inc else ""
+            L.append(f"4. **Comparing is easier than reading.** " + "; ".join(
+                f"{name(m)} found the boiler over its maximum in {_frac(panel[m])} panels{pil(m)} but read "
+                f"{_frac(numeric[m])} numeric gauges correctly" for m in easier) + ". Deciding over or under a "
+                "printed limit needs less precision than giving a value. A wrong panel answer is a missed alarm: "
+                f"the boiler really over its maximum gets an all-clear. Missed: {miss}.")
+        else:
+            L.append("4. **On the safety panel, a wrong answer is a missed alarm.** Exactly one boiler is over its "
+                     f"maximum; naming any other boiler gives the real one an all-clear. Missed: {miss}.")
     traps = {}
     for m in ok:
         for k, v in s["failure_modes"][m].items():
@@ -163,28 +184,52 @@ def findings_section(s: dict, pilot: dict | None) -> str:
             f"{MODE_NAMES.get(k, k)}: {v}" for k, v in sorted(traps.items(), key=lambda kv: -kv[1])) + ".")
     noans = sum(s["failure_modes"][m].get("no_answer", 0) for m in ok)
     if noans:
-        L.append(f"6. {noans} replies had no final `ANSWER:` line and were scored wrong (the full replies are kept "
-                 f"in `results/final/raw/`).")
+        L.append(f"{5 + bool(traps)}. {noans} {'reply' if noans == 1 else 'replies'} had no final `ANSWER:` line and "
+                 f"{'was' if noans == 1 else 'were'} scored wrong (the full replies are in `results/final/raw/`).")
     L += ["", f"{s['n_tasks']} tasks give wide confidence intervals (shown above): read these findings as how the "
           "models failed on these tasks, not as a leaderboard."]
     return "\n".join(L)
 
 
+def glance_section(s: dict) -> str:
+    from app.api import display_name
+    L = ["| On the 10 reported tasks | Correct | Wrong |", "|---|---|---|"]
+    r = s.get("reader")
+    if r:
+        L.append(f"| **MAAPAK reader** (runs locally, no AI model) | **{r['correct']}/{r['n']}** | **{r['wrong']}** "
+                 f"(said CHECK MANUALLY {r['abstained']} times) |")
+    for m in s["models"]:
+        p = s["per_model"][m]
+        L.append(f"| {display_name(m)} (free, `{m}`) | {p['correct']}/{p['n']} | {p['n'] - p['correct'] - p['incomplete']} |")
+    wd = s.get("within_divisions", {})
+    close = [m for m in s["models"] if m in wd and wd[m]["1"][0] > wd[m]["0.5"][0]]
+    if close:
+        m = close[0]
+        L += ["", f"The models get near the needle but not to the last small division: {display_name(m)} was within one "
+              f"division of the true reading on {_frac(wd[m]['1'])} numeric tasks, within the tolerance (half a "
+              f"division) on {_frac(wd[m]['0.5'])}. Details: Key findings."]
+    return "\n".join(L)
+
+
 def handcheck_section(tasks: list[dict], entries: list[dict]) -> str:
-    by = {e["task_id"]: e for e in entries}
-    people = sorted({e["by"] for e in entries})
-    L = [f"Every reported task was read by eye by a team member ({', '.join(people)}), from the image alone, before "
-         "the reference answer was shown (`hand-check` command; the person types a reading, then sees the "
-         "reference). The readings are kept in `tasks/final/hand_check.json`.", "",
-         "| Task | Read by eye | Reference | Result | Note |", "|---|---|---|---|---|"]
+    from app.review import METHOD
+    by = {e["task_id"]: e for e in entries if e.get("verdict")}
+    people = sorted({e["by"] for e in by.values()})
+    ok = sum(by[t["task_id"]]["verdict"] == "matches" for t in tasks if t["task_id"] in by)
+    L = [f"Every reported task is checked by a person ({', '.join(people) if people else 'not done yet'}) in the "
+         f"app's Hand check tab: the person {METHOD}, then marks the reference as matching the picture or not. "
+         f"Verdicts are saved with the time to `tasks/final/hand_check.json`. "
+         f"{ok} of {len(tasks)} references match the picture" + (
+             "." if len(by) == len(tasks) else f"; {len(tasks) - len(by)} not checked yet."), "",
+         "| Task | Reference | Hand check | Checked by | Note |", "|---|---|---|---|---|"]
     for t in tasks:
-        e = by.get(t["task_id"])
         ref = f"{t['answer']}" + (f" ± {t['tolerance_abs']} {t.get('unit', '')}" if t.get("tolerance_abs") else "")
-        if not e or not e.get("reading"):
-            L.append(f"| `{t['task_id']}` | not checked | {ref} | – | |")
+        e = by.get(t["task_id"])
+        if not e:
+            L.append(f"| `{t['task_id']}` | {ref} | not checked yet | | |")
             continue
-        res = "agrees" if e["agrees"] else "**different**"
-        L.append(f"| `{t['task_id']}` | {e['reading']} | {ref} | {res} | {e.get('note', '')} |")
+        verdict = "matches the picture" if e["verdict"] == "matches" else "**does not match**"
+        L.append(f"| `{t['task_id']}` | {ref} | {verdict} | {e['by']}, {e['time_utc']} UTC | {e.get('note', '')} |")
     return "\n".join(L)
 
 
@@ -207,9 +252,10 @@ def update(root: Path, log=print) -> list[str]:
             text = _replace_section(text, "Key findings", body)
             done.append("Key findings")
     hc = root / "tasks/final/hand_check.json"
-    if hc.exists():
+    if (root / "tasks/final/tasks.jsonl").exists():
+        from app.review import load
         tasks = load_tasks(root / "tasks/final")
-        text = _replace_section(text, "Hand check", handcheck_section(tasks, json.loads(hc.read_text("utf-8"))))
+        text = _replace_section(text, "Hand check", handcheck_section(tasks, load(hc)))
         done.append("Hand check")
     if final and final["complete"]:
         # the reproduce and fresh commands use the models that were reported
@@ -221,11 +267,9 @@ def update(root: Path, log=print) -> list[str]:
             block = re.sub(r'--models "[^"]*"', f'--models "{models}"', text[m.end():end])
             text = text[:m.end()] + block + text[end:]
             done.append("Run in Docker models")
-    if final and final["complete"] and hc.exists():
-        text = re.sub(r"(?ms)^> Status: .*?(?=\n\n)",
-                      "> Status: **Steps 1–3 of 5 are done: the gauge factory with its 10 checks, the MAAPAK reader, "
-                      "and the model\n> evaluation with its pilot and hand check.** The demo UI and deck (Step 4) "
-                      "and the video (Step 5)\n> follow.", text, count=1)
+    if final:
+        text = _replace_section(text, "At a glance", glance_section(final))
+        done.append("At a glance")
     readme.write_text(text, encoding="utf-8")
     log("README sections written from the results: " + (", ".join(done) if done else "none (no results yet)"))
     return done

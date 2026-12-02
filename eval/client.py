@@ -164,9 +164,10 @@ def _gap_waiter(min_gap: float):
 
 
 class OpenRouter:
-    def __init__(self, cache_dir: Path, settings: dict | None = None, timeout: float = 600.0,
+    def __init__(self, cache_dir: Path, settings: dict | None = None, timeout: float = 1800.0,
                  max_tries: int = BUSY_TRIES, skip_after: int = SKIP_AFTER, min_gap: float = MIN_GAP_S,
-                 max_calls: int | None = None, log=print, sleep=time.sleep, post=None, limits: dict | None = None):
+                 max_calls: int | None = None, log=print, sleep=time.sleep, post=None, limits: dict | None = None,
+                 max_tokens_for: dict | None = None):
         self.cache = Path(cache_dir)
         self.cache.mkdir(parents=True, exist_ok=True)
         self.settings = dict(settings or SETTINGS)
@@ -178,6 +179,7 @@ class OpenRouter:
         self.sleep = sleep
         self.post = post or requests.post
         self.limits = limits            # None: fetched from the public model list before the first real call
+        self.max_tokens_for = dict(max_tokens_for or {})   # per-model budgets (still capped by the provider)
         self.retry_log: list[dict] = []
         self.wait_turn = _gap_waiter(min_gap)
         self.lock = threading.Lock()
@@ -206,6 +208,8 @@ class OpenRouter:
 
     def settings_for(self, model: str) -> dict:
         s = dict(self.settings)
+        if model in self.max_tokens_for:
+            s["max_tokens"] = int(self.max_tokens_for[model])
         cap = (self.limits or {}).get(model)
         if cap and s.get("max_tokens", 0) > cap:
             s["max_tokens"] = cap

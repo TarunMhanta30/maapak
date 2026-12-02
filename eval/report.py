@@ -187,10 +187,10 @@ def _name(m: str) -> str:
 
 def markdown(s: dict, title: str = "Results") -> str:
     models, cols = s["models"], _cols(s)
-    caps = "".join(f"; {short(m)} {v}" for m, v in (s.get("max_tokens_by_model") or {}).items())
+    caps = ", ".join(f"`{short(m)}` {v}" for m, v in (s.get("max_tokens_by_model") or {}).items())
     L = [f"# {title}", "", f"Models: {', '.join(f'`{m}`' for m in models)}. Settings: temperature "
-         f"{s['settings']['temperature']}, max_tokens {s['settings']['max_tokens']}{caps} (the most each free "
-         f"provider accepts), reasoning {json.dumps(s['settings']['reasoning'])}"
+         f"{s['settings']['temperature']}, max_tokens {s['settings']['max_tokens']}"
+         f"{f' ({caps})' if caps else ''}, reasoning {json.dumps(s['settings']['reasoning'])}"
          f"{', image withheld (blind baseline)' if s.get('blind') else ''}. Run (UTC): {s.get('date_utc')}.", ""]
     L += ["| Model | Correct | Accuracy | 95% CI (Wilson) | Incomplete replies |", "|---|---|---|---|---|"]
     for m in models:

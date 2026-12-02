@@ -1,6 +1,6 @@
 # Pilot
 
-Models: `nvidia/nemotron-3.5-super-vl:free`, `google/gemma-4-26b-a4b-it:free`. Settings: temperature 0, max_tokens 32000 (the most each free provider accepts), reasoning {"effort": "high"}. Run (UTC): 2026-12-02 10:21.
+Models: `nvidia/nemotron-3.5-super-vl:free`, `google/gemma-4-26b-a4b-it:free`. Settings: temperature 0, max_tokens 32000, reasoning {"effort": "high"}. Run (UTC): 2026-12-02 10:21.
 
 | Model | Correct | Accuracy | 95% CI (Wilson) | Incomplete replies |
 |---|---|---|---|---|

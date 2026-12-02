@@ -144,3 +144,11 @@ def test_busy_replies_are_tried_again_in_a_later_pass(tmp_path):
                     pass_pause=0, sleep=lambda s: None, log=lambda *a: None)
     assert [r["status"] for r in rows] == ["ok", "ok"] and [r["correct"] for r in rows] == [1, 1]
     assert c.replies == 2 and len(sent) == 8
+
+
+def test_per_model_budget_is_used_and_capped(tmp_path):
+    c, sent = client(tmp_path, [OK, OK], limits={"m/a:free": 65536, "m/b:free": 16384},
+                     max_tokens_for={"m/a:free": 65536, "m/b:free": 99999})
+    c.call("m/a:free", "q", b"png")
+    c.call("m/b:free", "q", b"png")
+    assert [x["max_tokens"] for x in sent] == [65536, 16384]

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAAPAK · Can AI read the dial?</title>
+<meta name="description" content="MAAPAK: a task factory of industrial gauge-reading problems with verified answers, a gauge reader that never guesses, and how free vision models fail.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='4' fill='%23faff69'/%3E%3Cpath d='M3 14a7 7 0 1 1 14 0' fill='none' stroke='%230a0a0a' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M10 14 14.5 7.5' stroke='%230a0a0a' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="static/app.css">
+<!--STATIC-->
+</head>
+<body>
+<nav class="nav">
+  <div class="brand">
+    <div class="mark" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 14a7 7 0 1 1 14 0" fill="none" stroke="#0a0a0a" stroke-width="2.2" stroke-linecap="round"/><path d="M10 14 14.5 7.5" stroke="#0a0a0a" stroke-width="2.2" stroke-linecap="round"/><circle cx="10" cy="14" r="1.8" fill="#0a0a0a"/></svg>
+    </div>
+    MAAPAK <span class="deva">मापक</span>
+  </div>
+  <div class="tabs" role="tablist">
+    <button class="tab on" data-tab="read" role="tab">Read a gauge</button>
+    <button class="tab" data-tab="bench" role="tab">AI vs MAAPAK</button>
+    <button class="tab" data-tab="factory" role="tab">Task factory</button>
+    <button class="tab" data-tab="review" role="tab">Hand check</button>
+  </div>
+  <div class="right">Innodata AI Hackathon · Track 2</div>
+</nav>
+
+<main>
+  <section class="hero">
+    <div>
+      <h1>Can AI read the <em>dial</em>?</h1>
+      <p>Plants still run on analog gauges. MAAPAK builds gauge-reading problems with answers computed before the
+        picture is drawn, checks each one ten ways, and reads the dial itself: it measures the needle against the
+        printed scale, and says <strong>CHECK MANUALLY</strong> instead of guessing.</p>
+    </div>
+    <div class="stats" id="hero-stats"></div>
+  </section>
+
+  <section class="page on" id="page-read">
+    <div class="grid2">
+      <div class="card">
+        <div class="label">1 · Pick a gauge</div>
+        <div class="samples" id="samples"></div>
+        <input type="file" id="file" accept="image/*" hidden>
+        <img class="preview" id="preview" alt="" hidden>
+        <div class="field">
+          <div class="label">2 · Ask</div>
+          <textarea id="question" placeholder="What does the needle read, in bar?"></textarea>
+        </div>
+        <div class="field row">
+          <div style="flex:1">
+            <div class="label">Safety limit (optional)</div>
+            <input id="limit" type="number" step="any" placeholder="e.g. 12 — gives SAFE / UNSAFE">
+          </div>
+        </div>
+        <div class="field row">
+          <button class="btn" id="go-read">Read the dial</button>
+          <button class="btn ghost" id="go-ask" hidden>Ask a free AI model too</button>
+        </div>
+        <p class="muted" id="read-note" style="font-size:12px;margin:12px 0 0"></p>
+      </div>
+      <div id="read-out"><div class="empty">Pick a gauge on the left (or upload a photo), then press <strong>Read the dial</strong>.</div></div>
+    </div>
+  </section>
+
+  <section class="page" id="page-bench"></section>
+  <section class="page" id="page-factory"></section>
+  <section class="page" id="page-review"></section>
+</main>
+
+<div class="lb" id="lb"><img alt=""></div>
+<footer>MAAPAK · a visual task factory for industrial gauges and a gauge reader that never guesses ·
+  answers are computed from data before every image is drawn · built for the Innodata AI Hackathon, Track 2</footer>
+<script src="static/app.js"></script>
+</body>
+</html>

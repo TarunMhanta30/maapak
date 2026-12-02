@@ -1,0 +1,430 @@
+/* MAAPAK web app. Live mode talks to the local server (/api/...); the static site (GitHub Pages) reads the
+   same data from JSON files written by `python -m factory site`. */
+"use strict";
+const STATIC = !!window.MAAPAK_STATIC;
+const BASE = STATIC ? (window.MAAPAK_BASE || "../") : "/files/";
+const COLORS = ["#e6e6e6", "#888888", "#3b82f6", "#f59e0b", "#a78bfa"];
+const READER_COLOR = "#faff69";
+const S = { o: null, sel: null, upload: null, reviewName: "", review: null, built: null };
+
+const $ = (q, el = document) => el.querySelector(q);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`(.+?)`/g, "<code>$1</code>");
+const img = (p) => (p.startsWith("data:") || p.startsWith("img/")) ? p : BASE + p;
+const num = (v, d = 3) => {
+  if (v === null || v === undefined || v === "") return "–";
+  const x = Number(v);
+  if (!isFinite(x)) return String(v);
+  return String(Number(x.toFixed(d)));
+};
+const pct = (k, n) => (n ? Math.round((100 * k) / n) : 0);
+const SHORT = { read_value: "1 needle", dual_scale: "2 scales", peak_hold: "Peak", offset_scale: "Offset", safety_panel: "Panel" };
+const named = (text) => {   /* model IDs in findings -> the names shown everywhere else */
+  let out = text;
+  (S.o ? [...S.o.models, ...S.o.pilot_models] : []).forEach((m) => {
+    const id = m.id.split("/").pop();
+    out = out.split("`" + id + "`").join("**" + m.name + "**").split("`" + m.id + "`").join("**" + m.name + "**");
+  });
+  return out;
+};
+
+async function getJSON(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return r.json();
+}
+async function postJSON(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+const D = window.MAAPAK_DATA || {};
+const copy = (x) => JSON.parse(JSON.stringify(x));
+const api = {
+  overview: () => STATIC ? Promise.resolve(copy(D.overview)) : getJSON("/api/overview"),
+  review: () => STATIC ? Promise.resolve(copy(D.review)) : getJSON("/api/review"),
+  read: (body, task) => STATIC ? (task && D.reads[task.task_id] ? Promise.resolve(copy(D.reads[task.task_id]))
+    : Promise.reject(new Error("This public page has readings for the reported tasks only; run the local app for others.")))
+    : postJSON("/api/read", body),
+  build: (body) => postJSON("/api/build", body),
+  ask: (body) => postJSON("/api/ask", body),
+  saveReview: (body) => postJSON("/api/review", body),
+};
+
+/* ---------- shared bits ---------- */
+function modelList() {
+  const o = S.o;
+  return [...o.models.map((m, i) => ({ id: m.id, name: m.name, color: COLORS[i % COLORS.length] })),
+    { id: o.reader_key, name: "MAAPAK reader", color: READER_COLOR, reader: true }];
+}
+function lightbox(src) { const lb = $("#lb"); $("img", lb).src = src; lb.classList.add("on"); }
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  if (t.matches && t.matches("img[data-zoom]")) lightbox(t.getAttribute("data-zoom") || t.src);
+});
+$("#lb").addEventListener("click", () => $("#lb").classList.remove("on"));
+
+function heroStats() {
+  const o = S.o, f = o.final, el = $("#hero-stats");
+  if (!f) { el.innerHTML = `<div class="stat" style="grid-column:1/-1"><div class="l">Run the evaluation to fill these numbers.</div></div>`; return; }
+  const r = f.reader || { correct: 0, n: 0, wrong: 0 };
+  const best = o.models.map((m) => f.per_model[m.id]).reduce((a, b) => (b && (!a || b.correct > a.correct) ? b : a), null);
+  el.innerHTML = `
+    <div class="stat"><div class="n">${r.correct}<small>/${r.n}</small></div><div class="l">MAAPAK reader, reported tasks</div><div class="s">runs locally · no AI model</div></div>
+    <div class="stat"><div class="n white">${best ? best.correct : 0}<small>/${best ? best.n : 0}</small></div><div class="l">Best free vision model</div><div class="s">${esc(o.models.map((m) => m.name).join(" · "))}</div></div>
+    <div class="stat"><div class="n">${r.wrong}</div><div class="l">Times MAAPAK was confidently wrong</div><div class="s">it says CHECK MANUALLY instead</div></div>`;
+}
+
+/* ---------- tabs ---------- */
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
+function show(tab) {
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  document.querySelectorAll(".page").forEach((p) => p.classList.toggle("on", p.id === `page-${tab}`));
+  if (tab === "bench") renderBench();
+  if (tab === "factory") renderFactory();
+  if (tab === "review") renderReview();
+  history.replaceState(null, "", `#${tab}`);
+  if (S.started) window.scrollTo(0, 0);
+}
+
+/* ---------- Read a gauge ---------- */
+function renderSamples() {
+  const tasks = S.o.tasks;
+  let h = tasks.map((t, i) => `<button class="sample" data-i="${i}" title="${esc(t.type_name)} · level ${t.level}">
+      <img src="${img(t.image)}" alt="" loading="lazy"><span class="tag">${esc(SHORT[t.type] || t.type)} L${t.level}</span></button>`).join("");
+  if (!STATIC) h += `<button class="sample up" id="up-tile"><span><b>+</b>Upload a photo</span></button>`;
+  $("#samples").innerHTML = h;
+  document.querySelectorAll(".sample[data-i]").forEach((b) => b.addEventListener("click", () => pickTask(+b.dataset.i)));
+  if (!STATIC) $("#up-tile").addEventListener("click", () => $("#file").click());
+  $("#read-note").textContent = STATIC
+    ? "This public page shows the reading made for each reported task. Uploading your own photo, asking your own question and building new tasks work in the local app (README → Run in Docker)."
+    : "Photos of real gauges work too: straight on or tilted. MAAPAK answers only when the reading is certain.";
+}
+function pickTask(i) {
+  const t = S.o.tasks[i];
+  S.sel = { kind: "task", task: t };
+  document.querySelectorAll(".sample").forEach((b) => b.classList.toggle("on", b.dataset.i === String(i)));
+  const p = $("#preview"); p.src = img(t.image); p.hidden = false; p.setAttribute("data-zoom", img(t.image));
+  $("#question").value = t.question; $("#limit").value = "";
+  $("#go-ask").hidden = true;
+  $("#read-out").innerHTML = `<div class="empty">Press <strong>Read the dial</strong>.</div>`;
+}
+$("#file").addEventListener("change", (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    S.sel = { kind: "upload", dataURL: rd.result, name: f.name };
+    document.querySelectorAll(".sample").forEach((b) => b.classList.toggle("on", b.id === "up-tile"));
+    const p = $("#preview"); p.src = rd.result; p.hidden = false; p.setAttribute("data-zoom", rd.result);
+    $("#question").value = "What does the needle read?"; $("#limit").value = "";
+    $("#go-ask").hidden = !S.o.has_key;
+    $("#read-out").innerHTML = `<div class="empty">Press <strong>Read the dial</strong>.</div>`;
+  };
+  rd.readAsDataURL(f);
+});
+
+function readingFor(res) {
+  if (typeof res.answer !== "number") return null;
+  return (res.readings || []).filter((r) => r.ok).sort((a, b) => Math.abs(a.value - res.answer) - Math.abs(b.value - res.answer))[0] || null;
+}
+function renderRead(res, sel) {
+  const t = sel.kind === "task" ? sel.task : null;
+  const answered = res.status === "ANSWERED";
+  const rd = readingFor(res);
+  const unit = t ? t.unit : "";
+  let head;
+  if (!answered) {
+    head = `<div class="big" style="color:var(--warn);font-size:40px">CHECK MANUALLY</div><p class="muted">${esc(res.reason || "the reading is not certain enough")}</p>`;
+  } else if (typeof res.answer === "number") {
+    head = `<div class="big">${num(res.answer)}<small>${esc(unit)}${rd ? ` ± ${num(rd.pm)}` : ""}</small></div>`;
+  } else {
+    head = `<div class="big">${esc(res.answer)}<small>is above its maximum</small></div>`;
+  }
+  let verdict = "";
+  if (res.verdict) {
+    const cls = { SAFE: "ok", UNSAFE: "bad" }[res.verdict.state] || "warn";
+    verdict = `<div class="row" style="margin-top:14px"><span class="pill ${cls}">${res.verdict.state}</span><span class="muted">limit ${num(res.verdict.limit)}${unit ? " " + esc(unit) : ""}${res.verdict.value !== null ? ` · reading ${num(res.verdict.value)} ± ${num(res.verdict.pm)}` : ""}</span></div>`;
+  }
+  let vs = "";
+  if (t) {
+    const within = answered && (t.tolerance ? Math.abs(Number(res.answer) - Number(t.answer)) <= Number(t.tolerance) + 1e-9 : String(res.answer).toUpperCase() === String(t.answer).toUpperCase());
+    const rows = S.o.models.map((m) => {
+      const a = t.answers[m.id];
+      if (!a) return "";
+      return `<tr><td>${esc(m.name)}</td><td class="num">${esc(a.answer || "–")}</td><td>${a.correct ? '<span class="yes">✓ right</span>' : `<span class="no">✗ wrong</span>${a.mode_name ? ` <span class="muted">· ${esc(a.mode_name)}</span>` : ""}`}</td></tr>`;
+    }).join("");
+    vs = `<div class="vs"><div class="label">Reference and the free vision models on this task</div><table>
+      <tr><th>Who</th><th>Answer</th><th></th></tr>
+      <tr><td><strong>Reference</strong> <span class="muted">(computed before drawing)</span></td><td class="num">${esc(num(t.answer))}${t.tolerance ? ` ± ${num(t.tolerance)} ${esc(t.unit)}` : ""}</td><td></td></tr>
+      <tr><td><strong style="color:var(--y)">MAAPAK reader</strong></td><td class="num">${answered ? esc(typeof res.answer === "number" ? num(res.answer) : res.answer) : "CHECK MANUALLY"}</td><td>${answered ? (within ? '<span class="yes">✓ right</span>' : '<span class="no">✗ wrong</span>') : '<span class="hold">abstained</span>'}</td></tr>
+      ${rows}</table></div>`;
+  }
+  const stages = (res.stages || []).map((s, i) => `<figure><img src="${img(s.src)}" data-zoom="${img(s.src)}" alt="${esc(s.caption)}"><figcaption><b>${i + 1}</b>${esc(s.caption)}</figcaption></figure>`).join("");
+  const reads = (res.readings || []).filter((r) => r.ok).map((r) => `<span class="chip">dial ${r.dial} · ${esc(r.pointer)} on ${esc(r.scale)} scale: ${num(r.value)} ± ${num(r.pm)}</span>`).join("");
+  const plates = (res.plates || []).map((p) => `<span class="chip">dial ${p.dial} plate: ${esc(p.tag)} · max ${num(p.max)}</span>`).join("");
+  $("#read-out").innerHTML = `<div class="card">
+    <div class="row" style="justify-content:space-between"><span class="pill ${answered ? "y" : "warn"}">${answered ? "MAAPAK reads" : "Not certain"}</span><span class="muted mono">${num(res.seconds, 1)} s on this machine</span></div>
+    <div style="margin-top:16px">${head}</div>${verdict}
+    <div style="margin-top:14px">${reads}${plates}</div>
+    ${vs}
+    <div class="label" style="margin-top:24px">How it read it</div>
+    <div class="stages">${stages}</div>
+    <div id="ask-out"></div></div>`;
+}
+$("#go-read").addEventListener("click", async () => {
+  if (!S.sel) { $("#read-out").innerHTML = `<div class="empty">Pick a gauge first.</div>`; return; }
+  const btn = $("#go-read"); btn.disabled = true;
+  $("#read-out").innerHTML = `<div class="card"><span class="spin"></span>Finding the dial, removing the camera tilt, reading the printed numbers, measuring the needle…</div>`;
+  try {
+    const body = { question: $("#question").value, limit: $("#limit").value };
+    if (S.sel.kind === "task") body.path = S.sel.task.image; else body.image = S.sel.dataURL;
+    const res = await api.read(body, S.sel.task);
+    if (STATIC && S.sel.kind === "task" && body.limit !== "") {
+      const v = typeof res.answer === "number" ? res.answer : null, rd = readingFor(res), L = Number(body.limit);
+      res.verdict = v === null ? { limit: L, state: "CHECK MANUALLY", value: null, pm: null }
+        : { limit: L, value: v, pm: rd ? rd.pm : 0, state: v - (rd ? rd.pm : 0) > L ? "UNSAFE" : (v + (rd ? rd.pm : 0) < L ? "SAFE" : "CHECK MANUALLY") };
+    }
+    renderRead(res, S.sel);
+  } catch (e) {
+    $("#read-out").innerHTML = `<div class="card"><span class="pill bad">error</span><p>${esc(e.message)}</p></div>`;
+  } finally { btn.disabled = false; }
+});
+$("#go-ask").addEventListener("click", async () => {
+  const out = $("#ask-out") || $("#read-out");
+  const model = (S.o.models[0] || { id: "nvidia/nemotron-3.5-super-vl:free" }).id;
+  const box = document.createElement("div"); box.className = "vs";
+  box.innerHTML = `<span class="spin"></span>Asking ${esc(model)} (free tier: often 30–120 s)…`;
+  (out.id === "ask-out" ? out : $("#read-out")).appendChild(box);
+  try {
+    const r = await api.ask({ image: S.sel.dataURL, question: $("#question").value, model });
+    box.innerHTML = r.ok
+      ? `<div class="label">${esc(r.name)} answered</div><div class="big" style="color:var(--t1);font-size:40px">${esc(r.answer || "no answer")}</div><p class="muted">${num(r.seconds, 0)} s${r.cached ? " (cached)" : ""}. Its last words: <span class="mono">${esc(r.text.slice(-240))}</span></p>`
+      : `<span class="pill bad">model unavailable</span><p class="muted">${esc(r.error)}</p>`;
+  } catch (e) { box.innerHTML = `<span class="pill bad">error</span> ${esc(e.message)}`; }
+});
+
+/* ---------- AI vs MAAPAK ---------- */
+function barChart(f) {
+  const ms = modelList(), types = Object.keys(S.o.types).filter((t) => f.per_template[t]);
+  const W = 640, H = 250, L = 34, B = 54, T = 10, gw = (W - L - 8) / types.length, bw = Math.min(22, (gw - 18) / ms.length);
+  let g = "";
+  for (let y = 0; y <= 100; y += 25) {
+    const yy = T + (H - T - B) * (1 - y / 100);
+    g += `<line x1="${L}" x2="${W - 8}" y1="${yy}" y2="${yy}" stroke="#2a2a2a"/><text x="${L - 6}" y="${yy + 4}" fill="#5a5a5a" font-size="10" text-anchor="end">${y}%</text>`;
+  }
+  types.forEach((t, i) => {
+    const x0 = L + i * gw + (gw - bw * ms.length) / 2;
+    ms.forEach((m, j) => {
+      const v = (f.per_template[t] || {})[m.id] || [0, 0], p = v[1] ? v[0] / v[1] : 0, h = (H - T - B) * p;
+      g += `<rect x="${x0 + j * bw}" y="${T + (H - T - B) - h}" width="${bw - 3}" height="${Math.max(h, 1.5)}" fill="${m.color}" rx="2"><title>${esc(m.name)}: ${v[0]}/${v[1]}</title></rect>`;
+    });
+    const words = S.o.types[t].split(" ");
+    const mid = Math.ceil(words.length / 2);
+    g += `<text x="${L + i * gw + gw / 2}" y="${H - B + 18}" fill="#cccccc" font-size="11" text-anchor="middle">${esc(words.slice(0, mid).join(" "))}</text>
+          <text x="${L + i * gw + gw / 2}" y="${H - B + 32}" fill="#cccccc" font-size="11" text-anchor="middle">${esc(words.slice(mid).join(" "))}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg>`;
+}
+function curveChart(f) {
+  const ms = modelList().filter((m) => f.within_divisions && f.within_divisions[m.id]);
+  const ks = ["0.5", "1", "2", "4"], W = 520, H = 250, L = 52, B = 44, T = 12, R = 24;
+  const xs = (i) => L + (W - L - R) * (i / (ks.length - 1)), ys = (p) => T + (H - T - B) * (1 - p);
+  let g = `<rect x="${xs(0) - 14}" y="${T}" width="28" height="${H - T - B}" fill="rgba(250,255,105,0.06)"/>`;
+  for (let y = 0; y <= 100; y += 25) g += `<line x1="${L}" x2="${W - R}" y1="${ys(y / 100)}" y2="${ys(y / 100)}" stroke="#2a2a2a"/><text x="${L - 6}" y="${ys(y / 100) + 4}" fill="#5a5a5a" font-size="10" text-anchor="end">${y}%</text>`;
+  ks.forEach((k, i) => { g += `<text x="${xs(i)}" y="${H - B + 18}" fill="#cccccc" font-size="11" text-anchor="middle">${k === "0.5" ? "½" : k} div.</text>`; });
+  g += `<text x="${xs(0)}" y="${H - B + 32}" fill="#faff69" font-size="10" text-anchor="middle">tolerance</text>`;
+  ms.forEach((m) => {
+    const pts = ks.map((k, i) => { const v = f.within_divisions[m.id][k]; return [xs(i), ys(v[1] ? v[0] / v[1] : 0), v]; });
+    g += `<polyline points="${pts.map((p) => p[0] + "," + p[1]).join(" ")}" fill="none" stroke="${m.color}" stroke-width="${m.reader ? 3 : 2}"/>`;
+    pts.forEach((p) => { g += `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="${m.color}"><title>${esc(m.name)}: ${p[2][0]}/${p[2][1]}</title></circle>`; });
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg>`;
+}
+function legend() { return `<div class="legend">${modelList().map((m) => `<span><i style="background:${m.color}"></i>${esc(m.name)}</span>`).join("")}</div>`; }
+function failureBars(f) {
+  const agg = {};
+  S.o.models.forEach((m) => Object.entries((f.failure_modes || {})[m.id] || {}).forEach(([k, v]) => { if (k !== "api_error") agg[k] = (agg[k] || 0) + v; }));
+  const rows = Object.entries(agg).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...rows.map((r) => r[1]));
+  const names = { nearest_number: "Gave the printed number nearest the needle", other: "Other misreading (no trap matched)", no_answer: "No final answer line", closest_safe_boiler: "Picked the boiler closest to its limit", most_deflected_needle: "Picked the needle turned furthest", other_scale: "Read the other scale", other_pointer: "Read the other pointer", counted_from_zero: "Counted from zero", dropped_minus_sign: "Dropped the minus sign", scale_midpoint: "Gave the middle of the scale", one_number_low: "One printed number too low", one_number_high: "One printed number too high" };
+  return rows.map(([k, v]) => `<div style="margin:10px 0"><div class="row" style="justify-content:space-between"><span>${esc(names[k] || k)}</span><span class="mono">${v}</span></div>
+    <div style="height:8px;background:#242424;border-radius:4px;margin-top:6px"><div style="width:${(100 * v) / max}%;height:100%;background:${k === "nearest_number" ? "var(--y)" : "#888888"};border-radius:4px"></div></div></div>`).join("");
+}
+function taskCard(t, models) {
+  const rows = [...models.map((m) => [m.name, t.answers[m.id]]), ["MAAPAK reader", t.answers[S.o.reader_key]]].filter((r) => r[1]).map(([name, a]) => {
+    const mark = a.state === "abstained" ? '<span class="hold">CHECK MANUALLY</span>' : (a.correct ? `<span class="yes">✓</span> ${esc(a.answer)}` : `<span class="no">✗</span> ${esc(a.answer || "–")}`);
+    return `<div class="ans"><span class="who">${esc(name)}</span><span class="what">${mark}${!a.correct && a.mode_name && a.state !== "abstained" ? `<span class="why">${esc(a.mode_name)}</span>` : ""}</span></div>`;
+  }).join("");
+  return `<div class="tcard"><img src="${img(t.image)}" data-zoom="${img(t.image)}" alt="" loading="lazy"><div class="b">
+    <div class="row" style="gap:6px"><span class="chip">${esc(t.type_name)}</span><span class="chip">level ${t.level}</span></div>
+    <div class="q">${esc(t.question)}</div>
+    <div class="ans"><span class="who">Reference</span><span class="what" style="color:var(--y)">${esc(num(t.answer))}${t.tolerance ? " ± " + num(t.tolerance) + " " + esc(t.unit) : ""}</span></div>${rows}</div></div>`;
+}
+function renderBench() {
+  const o = S.o, f = o.final, el = $("#page-bench");
+  if (!f) { el.innerHTML = `<div class="empty">No results yet: run the evaluation (README → Run in Docker).</div>`; return; }
+  const stats = o.models.map((m, i) => {
+    const p = f.per_model[m.id];
+    return `<div class="stat"><div class="n white">${p.correct}<small>/${p.n}</small></div><div class="l"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${COLORS[i % COLORS.length]};margin-right:6px"></i>${esc(m.name)}</div><div class="s">95% CI ${Math.round(100 * p.ci95[0])}–${Math.round(100 * p.ci95[1])}% · ${p.n - p.correct - p.incomplete} wrong · free tier</div></div>`;
+  }).join("");
+  const r = f.reader;
+  const rstat = r ? `<div class="stat"><div class="n">${r.correct}<small>/${r.n}</small></div><div class="l">MAAPAK reader</div><div class="s">${r.wrong} wrong · ${r.abstained} CHECK MANUALLY · runs locally</div></div>` : "";
+  const pilot = o.pilot ? pilotCard(o.pilot) : "";
+  el.innerHTML = `
+    <div class="row" style="justify-content:space-between;margin-bottom:16px"><h2>The 10 reported tasks</h2><span class="muted">temperature 0 · run ${esc(f.date_utc || "")} UTC · every raw reply is in results/final/raw</span></div>
+    <div class="sgrid">${rstat}${stats}</div>
+    <div class="card"><div class="label">What we found</div><ol class="findings">${o.findings.map((x) => `<li>${md(named(x))}</li>`).join("")}</ol></div>
+    <div class="charts">
+      <div class="card"><div class="label">Correct, by question type</div>${barChart(f)}${legend()}</div>
+      <div class="card"><div class="label">How close the numeric answers got</div>${curveChart(f)}
+        <p class="muted" style="font-size:12px;margin:8px 0 0">Share of numeric answers within ½, 1, 2 and 4 small divisions of the true reading. The tolerance is ½ division: the models get near the needle, then round.</p></div>
+    </div>
+    <div class="charts" style="grid-template-columns:1fr 1.2fr">
+      <div class="card"><div class="label">How the wrong answers went wrong</div>${failureBars(f)}
+        <p class="muted" style="font-size:12px;margin:8px 0 0">Every task lists its traps (specific misreadings) when it is built, so a wrong answer can be named.</p></div>
+      ${pilot}
+    </div>
+    <div class="row" style="justify-content:space-between;margin-top:32px"><h2>Every task, every answer</h2><span class="muted">click a picture to zoom</span></div>
+    <div class="tgrid">${o.tasks.map((t) => taskCard(t, o.models)).join("")}</div>`;
+}
+function pilotCard(p) {
+  const ms = S.o.pilot_models, lv = Object.keys(p.per_level || {});
+  const rows = ms.map((m) => {
+    const pm = p.per_model[m.id];
+    if (!pm) return "";
+    if (pm.incomplete === pm.n) return `<tr><td>${esc(m.name)}</td><td colspan="${lv.length + 1}" class="muted">no reply: its free provider was rate limited</td></tr>`;
+    return `<tr><td>${esc(m.name)}</td><td class="num">${pm.correct}/${pm.n}</td>${lv.map((l) => { const v = (p.per_level[l] || {})[m.id] || [0, 0]; return `<td class="num">${v[0]}/${v[1]}</td>`; }).join("")}</tr>`;
+  }).join("");
+  const r = p.reader;
+  const rr = r ? `<tr><td style="color:var(--y)">MAAPAK reader</td><td class="num">${r.correct}/${r.n}</td>${lv.map((l) => { const v = (p.per_level[l] || {})[S.o.reader_key] || [0, 0]; return `<td class="num">${v[0]}/${v[1]}</td>`; }).join("")}</tr>` : "";
+  return `<div class="card"><div class="label">Pilot (before the reported set was built)</div>
+    <table><tr><th>Who</th><th>Correct</th>${lv.map((l) => `<th>Level ${l}</th>`).join("")}</tr>${rows}${rr}</table>
+    <p class="muted" style="font-size:13px;margin:12px 0 0">Straight-on gauges were no easier for the model than steep, glary ones, so the camera is not the problem. It did solve the safety panel, so generator 1.1.0 puts the boiler over its limit only 1–3 small divisions above it, next to a safe boiler just under its own.</p></div>`;
+}
+
+/* ---------- Task factory ---------- */
+const F = { template: "dual_scale", difficulty: 2, style: "", seed: 7 };
+function seg(name, opts, cur) {
+  return `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(cur) ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+}
+function renderFactory() {
+  const el = $("#page-factory"), types = Object.entries(S.o.types);
+  if (STATIC) return renderGallery(el);
+  if (el.dataset.ready) return;
+  el.dataset.ready = "1";
+  el.innerHTML = `<div class="grid2"><div class="card">
+      <div class="label">Question type</div>${seg("template", types, F.template)}
+      <div class="label field">Level</div>${seg("difficulty", [[1, "1 · straight on"], [2, "2 · tilt + glare"], [3, "3 · steep + streaks"]], F.difficulty)}
+      <div class="label field">Dial style</div>${seg("style", [["", "from the seed"], ["classic", "classic"], ["modern", "modern"], ["vintage", "vintage"], ["stix", "stix (held out)"]], F.style)}
+      <div class="label field">Seed</div><div class="row"><input id="seed" type="number" value="${F.seed}" style="width:140px"><button class="btn ghost" id="dice" title="random seed">Random</button></div>
+      <div class="field"><button class="btn" id="go-build">Build the task</button></div>
+      <p class="muted" style="font-size:12px;margin:12px 0 0">The answer is computed from the data first; then the picture is drawn and the task must pass all 10 checks. Seeds that cannot give a fair task are skipped and listed.</p>
+    </div><div id="build-out"><div class="empty">Choose and press <strong>Build the task</strong> (3–15 s).</div></div></div>`;
+  el.querySelectorAll(".seg").forEach((s) => s.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    s.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+    F[s.dataset.seg] = s.dataset.seg === "difficulty" ? +b.dataset.v : b.dataset.v;
+  }));
+  $("#dice").addEventListener("click", () => { $("#seed").value = Math.floor(Math.random() * 100000); });
+  $("#go-build").addEventListener("click", async () => {
+    const btn = $("#go-build"); btn.disabled = true; F.seed = +$("#seed").value || 1;
+    $("#build-out").innerHTML = `<div class="card"><span class="spin"></span>Building the data, computing the answer, drawing, running the 10 checks…</div>`;
+    try { S.built = await api.build(F); showBuilt(S.built); }
+    catch (e) { $("#build-out").innerHTML = `<div class="card"><span class="pill bad">error</span><p>${esc(e.message)}</p></div>`; }
+    finally { btn.disabled = false; }
+  });
+}
+function checksList(checks) {
+  return `<ul class="ticks">${Object.entries(checks || {}).map(([k, ok]) => `<li class="${ok ? "" : "no"}">${esc(k)}</li>`).join("")}</ul>`;
+}
+function showBuilt(b) {
+  const out = $("#build-out");
+  if (!b.ok) { out.innerHTML = `<div class="card"><span class="pill warn">no fair task</span><p>${esc(b.reason)}</p>${(b.skipped || []).map((s) => `<span class="chip">seed ${s.seed}: ${esc(s.why)}</span>`).join("")}</div>`; return; }
+  out.innerHTML = `<div class="card">
+    <div class="row" style="justify-content:space-between"><span class="pill ok">all 10 checks pass</span><span class="muted mono">${esc(b.task_id)} · ${num(b.seconds, 1)} s</span></div>
+    <img class="preview" src="${img(b.image)}" data-zoom="${img(b.image)}" alt="">
+    <p style="color:var(--t1);font-size:16px">${esc(b.question)}</p>
+    <div class="label">Answer (computed before drawing)</div><div class="big" style="font-size:40px">${esc(num(b.answer))}<small>${b.tolerance ? `± ${num(b.tolerance)} ` : ""}${esc(b.unit)}</small></div>
+    <div class="label field">Traps: wrong answers this task is built to catch</div><div>${(b.traps || []).map((x) => `<span class="chip">${esc(x.name)}: ${esc(num(x.answer))}</span>`).join("")}</div>
+    <div class="label field">Checks</div>${checksList(b.checks)}
+    ${(b.skipped || []).length ? `<div class="label field">Seeds skipped first</div>${b.skipped.map((s) => `<span class="chip">seed ${s.seed}: ${esc(s.why)}</span>`).join("")}` : ""}
+    <div class="field"><button class="btn ghost" id="read-built">Read it with MAAPAK →</button></div></div>`;
+  $("#read-built").addEventListener("click", () => {
+    S.sel = { kind: "task", task: { task_id: b.task_id, image: b.image, question: b.question, answer: b.answer, tolerance: b.tolerance, unit: b.unit, answers: {} } };
+    document.querySelectorAll(".sample").forEach((x) => x.classList.remove("on"));
+    const p = $("#preview"); p.src = img(b.image); p.hidden = false;
+    $("#question").value = b.question; $("#limit").value = "";
+    show("read"); $("#go-read").click();
+  });
+}
+function renderGallery(el) {
+  const all = [...S.o.tasks, ...S.o.pilot_tasks];
+  el.innerHTML = `<div class="grid2"><div class="card"><div class="label">Tasks made by the factory</div>
+      <p class="muted" style="font-size:13px">The 10 reported tasks and the 10 pilot tasks. Building new tasks live runs in the local app (README → Run in Docker).</p>
+      <div class="samples">${all.map((t, i) => `<button class="sample" data-g="${i}"><img src="${img(t.image)}" alt="" loading="lazy"><span class="tag">${esc(SHORT[t.type] || t.type)} L${t.level}</span></button>`).join("")}</div></div>
+      <div id="build-out"></div></div>`;
+  el.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => {
+    el.querySelectorAll("[data-g]").forEach((x) => x.classList.toggle("on", x === b));
+    const t = all[+b.dataset.g];
+    showBuilt({ ok: true, task_id: t.task_id, seconds: 0, image: t.image, question: t.question, answer: t.answer, tolerance: t.tolerance, unit: t.unit, traps: t.traps, checks: t.checks });
+    const rb = $("#read-built"); if (rb && !S.o.tasks.includes(t)) rb.remove();
+  }));
+  el.querySelector("[data-g]").click();
+}
+
+/* ---------- Hand check ---------- */
+async function renderReview() {
+  const el = $("#page-review");
+  if (!S.review) {
+    el.innerHTML = `<div class="card"><span class="spin"></span>Preparing zoomed views…</div>`;
+    try { S.review = await api.review(); } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  }
+  const v = Object.fromEntries((S.review.verdicts || []).map((x) => [x.task_id, x]));
+  const name = S.reviewName || localStorage.getItem("maapak-reviewer") || "Tarun Mhanta";
+  const n = S.review.items.length, done = S.review.items.filter((i) => v[i.task_id]).length;
+  el.innerHTML = `<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div style="max-width:720px"><h2>Hand check of the reported tasks</h2>
+        <p class="muted">For each task, look at the picture and the zoomed views, read the explanation, and say whether the reference answer is what the image shows. ${STATIC ? "These verdicts were given in the local app." : "Each click is saved to tasks/final/hand_check.json."}</p></div>
+      <div style="min-width:260px"><div class="big" style="font-size:48px">${done}<small>/ ${n} checked</small></div>
+        ${STATIC ? "" : `<div class="field"><div class="label">Checked by</div><input id="rname" value="${esc(name)}" placeholder="Your name"></div>`}</div></div></div>
+    ${S.review.items.map((it) => reviewCard(it, v[it.task_id])).join("")}`;
+  if (STATIC) return;
+  $("#rname").addEventListener("input", (e) => { S.reviewName = e.target.value; localStorage.setItem("maapak-reviewer", e.target.value); });
+  el.querySelectorAll("[data-verdict]").forEach((b) => b.addEventListener("click", async () => {
+    const by = ($("#rname").value || "").trim();
+    if (!by) { $("#rname").focus(); $("#rname").style.borderColor = "var(--bad)"; return; }
+    const id = b.dataset.task, note = (el.querySelector(`[data-note="${id}"]`) || {}).value || "";
+    b.disabled = true;
+    try { const r = await api.saveReview({ task_id: id, verdict: b.dataset.verdict, by, note }); S.review.verdicts = r.verdicts; renderReview(); }
+    catch (e) { alertBox(e.message); b.disabled = false; }
+  }));
+}
+function alertBox(msg) { const d = document.createElement("div"); d.className = "card"; d.innerHTML = `<span class="pill bad">error</span> ${esc(msg)}`; $("#page-review").prepend(d); }
+function reviewCard(it, verdict) {
+  const views = it.views.map((w) => `<figure><img src="${img(w.file)}" data-zoom="${img(w.file)}" alt=""><figcaption>${esc(w.caption)}</figcaption></figure>`).join("");
+  const state = verdict
+    ? `<div class="done"><span class="pill ${verdict.verdict === "matches" ? "ok" : "bad"}">${verdict.verdict === "matches" ? "matches" : "does not match"}</span>checked by ${esc(verdict.by)} · ${esc(verdict.time_utc)} UTC${verdict.note ? ` · “${esc(verdict.note)}”` : ""}</div>`
+    : "";
+  const buttons = STATIC ? (verdict ? "" : `<span class="muted">not checked yet</span>`) : `<div class="row" style="margin-top:14px">
+      <button class="btn ok ${verdict && verdict.verdict === "matches" ? "on" : ""}" data-verdict="matches" data-task="${esc(it.task_id)}">✓ It matches the picture</button>
+      <button class="btn bad ${verdict && verdict.verdict === "differs" ? "on" : ""}" data-verdict="differs" data-task="${esc(it.task_id)}">✗ It does not match</button>
+      <input data-note="${esc(it.task_id)}" placeholder="Note (only if it does not match)" style="flex:1;min-width:200px" value="${esc(verdict ? verdict.note : "")}"></div>`;
+  return `<div class="card"><div class="rcard"><div><img class="full" src="${img(it.image)}" data-zoom="${img(it.image)}" alt="">
+      <div class="row" style="gap:6px;margin-top:10px"><span class="chip">${esc(S.o.types[it.type] || it.type)}</span><span class="chip">level ${it.level}</span></div></div>
+    <div><div class="muted mono" style="font-size:12px">${esc(it.task_id)}</div><p style="color:var(--t1);margin:6px 0 12px">${esc(it.question)}</p>
+      <div class="label">Reference answer</div><div class="ref">${esc(it.reference)}</div>
+      <div class="views">${views}</div>
+      <div class="label">How to read it</div><ul class="explain">${it.explain.map((x) => `<li>${md(x)}</li>`).join("")}</ul>
+      ${buttons}${state ? `<div style="margin-top:12px">${state}</div>` : ""}</div></div></div>`;
+}
+
+/* ---------- start ---------- */
+(async function start() {
+  try { S.o = await api.overview(); }
+  catch (e) { $("main").innerHTML = `<div class="empty">Could not load the data: ${esc(e.message)}</div>`; return; }
+  heroStats(); renderSamples();
+  const tab = (location.hash || "#read").slice(1);
+  if (["read", "bench", "factory", "review"].includes(tab)) show(tab);
+  if (S.o.tasks.length) { pickTask(Math.min(3, S.o.tasks.length - 1)); $("#go-read").click(); }
+  S.started = true;
+})();

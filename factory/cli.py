@@ -13,8 +13,9 @@
   reproduce  rebuild a task folder from its seeds, prove it is identical, then evaluate and score it
   fresh      build, check, evaluate and score one brand-new task end to end
   report     write summary.md / summary.json for a results folder
-  hand-check a person reads every reported gauge by eye before seeing the answer (docker run -it ...)
   readme     write the README's Pilot results, Key findings and Hand check sections from the results
+  app        the MAAPAK web app on http://localhost:8090 (read a gauge, AI vs MAAPAK, task factory, hand check)
+  site       write the static copy of the app to site/ (for GitHub Pages)
   check      run the organisers' Track 2 format checker on this repository
 """
 from __future__ import annotations
@@ -221,14 +222,18 @@ def cmd_eval(a):
     def say(msg):
         with lock:
             print(msg, flush=True)
-    client = OpenRouter(Path(a.cache), settings, max_calls=a.max_calls, log=say)
+    per_model = {}
+    for item in filter(None, (x.strip() for x in a.max_tokens_for.split(","))):
+        name, _, n = item.rpartition("=")
+        per_model[name.strip()] = int(n)
+    client = OpenRouter(Path(a.cache), settings, max_calls=a.max_calls, log=say, max_tokens_for=per_model)
     rows = evaluate(tasks, Path(a.tasks), out, models, settings, workers=a.workers, blind=a.blind,
                     allow_mock=a.allow_mock, passes=a.passes, client=client, log=say)
-    bad = [m for m in models if any(r["model"] == m and r["status"] != "ok" for r in rows)]
+    bad = [m for m in models if any(r["model"] == m and (r["status"] != "ok" or r["error"]) for r in rows)]
     keep = [m for m in models if m not in bad]
     if a.drop_incomplete and bad and keep:
-        print(f"leaving out of {out} the models with replies still missing: {', '.join(bad)}. Their replies so far "
-              f"stay cached: run again without --drop-incomplete later to add them. Rewriting from the cache:")
+        print(f"leaving out of {out} the models with a reply missing or cut off: {', '.join(bad)}. Their replies "
+              f"so far stay cached. Rewriting the results from the cache:")
         for m in bad:
             shutil.rmtree(out / "raw" / m.replace("/", "__").replace(":", "_"), ignore_errors=True)
         evaluate(tasks, Path(a.tasks), out, keep, settings, workers=a.workers, blind=a.blind,
@@ -338,26 +343,21 @@ def cmd_report(a):
     return 0
 
 
-def cmd_hand_check(a):
-    from .handcheck import run, sheet
-    folder = Path(a.tasks)
-    if a.sheet:
-        print(f"wrote {sheet(folder, Path(a.out))}: open it, then run hand-check with --by \"Your Name\"")
-        return 0
-    if not a.by:
-        print("say who is checking: --by \"Your Name\"")
-        return 2
-    try:
-        run(folder, a.by, redo=a.redo)
-    except EOFError:
-        print("\nno keyboard input: run it with docker run -it (interactive), not docker run")
-        return 2
-    return 0
-
-
 def cmd_readme(a):
     from .readme import update
     update(ROOT if a.root is None else Path(a.root))
+    return 0
+
+
+def cmd_app(a):
+    from app.server import serve
+    serve(ROOT, port=a.port)
+    return 0
+
+
+def cmd_site(a):
+    from app.site import export
+    export(ROOT, ROOT / a.out)
     return 0
 
 
@@ -384,7 +384,11 @@ def main(argv=None):
                             "pause before pass n is 90*(n-1) s)")
         p.add_argument("--no-reader", action="store_true", help="do not run the MAAPAK reader on the same tasks")
         p.add_argument("--drop-incomplete", action="store_true",
-                       help="after the run, keep only the models that answered every task (the others stay cached)")
+                       help="after the run, keep only the models that answered every task completely (the others "
+                            "stay cached)")
+        p.add_argument("--max-tokens-for", default="",
+                       help="per-model reply budgets, e.g. \"vendor/model:free=65536,other/model=16000\" (still "
+                            "capped by what the provider accepts)")
         p.add_argument("--cache", default=str(ROOT / "results" / "cache"))
         p.add_argument("--blind", action="store_true", help="send the question without the image")
         p.add_argument("--allow-mock", action="store_true")
@@ -455,16 +459,15 @@ def main(argv=None):
     p.add_argument("--results", required=True)
     p.add_argument("--title", default="Results")
     p.set_defaults(fn=cmd_report)
-    p = sub.add_parser("hand-check", help="a person reads each reported gauge by eye (use docker run -it)")
-    p.add_argument("--tasks", default="tasks/final")
-    p.add_argument("--sheet", action="store_true", help="only write the picture sheet out/handcheck/index.html")
-    p.add_argument("--out", default="out/handcheck")
-    p.add_argument("--by", default=None, help="the name of the person checking")
-    p.add_argument("--redo", action="store_true", help="ask again for tasks already checked")
-    p.set_defaults(fn=cmd_hand_check)
     p = sub.add_parser("readme", help="write the README sections that come from the results")
     p.add_argument("--root", default=None)
     p.set_defaults(fn=cmd_readme)
+    p = sub.add_parser("app", help="the MAAPAK web app (docker run -p 127.0.0.1:8090:8090 ...)")
+    p.add_argument("--port", type=int, default=8090)
+    p.set_defaults(fn=cmd_app)
+    p = sub.add_parser("site", help="static copy of the app for GitHub Pages")
+    p.add_argument("--out", default="site")
+    p.set_defaults(fn=cmd_site)
     p = sub.add_parser("check", help="run the organisers' format checker")
     p.add_argument("target", nargs="?", default=str(ROOT))
     p.add_argument("--strict", action="store_true")

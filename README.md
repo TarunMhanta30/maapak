@@ -5,13 +5,21 @@
 MAAPAK is a task factory for industrial analog gauges. It draws realistic pressure gauges and thermometers,
 photographed from an angle with glare on the glass, asks a question a plant operator would ask ("What does
 PI-204 read?", "Which boiler is above its maximum?"), and proves the answer before a single pixel is drawn.
-It then tests frontier vision models on those tasks, and (from Step 2) compares them with MAAPAK's own
-geometry-based reader.
+It tests free vision models on those tasks, and compares them with MAAPAK's own geometry-based reader, which
+measures the needle against the printed scale and says CHECK MANUALLY instead of guessing. The MAAPAK app
+shows all of it: read any gauge photo, see where the models fail, build a task live, check the answers by hand.
 
-> Status: **Steps 1–2 of 5 are built: the gauge factory with its 10 checks, and the MAAPAK reader. Step 3,
-> the model evaluation, is running** (free OpenRouter vision models are limited to 50 requests a day, so it
-> takes two days). The demo UI and deck (Step 4) and the video (Step 5) follow. Sections that need those steps
-> say so.
+> Status: the factory with its 10 checks, the MAAPAK reader, the model evaluation (pilot, reported run, hand
+> check) and the MAAPAK app are done. The deck and the video come next.
+
+## At a glance
+
+| On the 10 reported tasks | Correct | Wrong |
+|---|---|---|
+| **MAAPAK reader** (runs locally, no AI model) | **10/10** | **0** (said CHECK MANUALLY 0 times) |
+| Nemotron 3.5 Super VL (free, `nvidia/nemotron-3.5-super-vl:free`) | 3/10 | 7 |
+
+The models get near the needle but not to the last small division: Nemotron 3.5 Super VL was within one division of the true reading on 5/8 numeric tasks, within the tolerance (half a division) on 1/8. Details: Key findings.
 
 ## Problem statement
 
@@ -25,8 +33,8 @@ set: two scales, a red peak pointer, scales that do not start at zero, gauges wi
 
 ## Reported folders
 
-- Tasks: `tasks/final` (generated in Step 3 from `configs/final.json`)
-- Results: `results/final` (written in Step 3)
+- Tasks: `tasks/final` (10 tasks, built from `configs/final.json` with generator 1.1.0)
+- Results: `results/final` (the free vision models and the MAAPAK reader on those 10 tasks)
 
 ## How the pipeline works
 
@@ -141,32 +149,52 @@ What the pilot showed, and what we changed because of it:
 
 ## Key findings
 
-Measured on the 10 reported tasks (`results/final`, generator 1.1.0, temperature 0, run 2026-12-02 11:45 UTC) with 1 free vision models. Every table is in `results/final/summary.md`; every raw reply is in `results/final/raw/`.
+Measured on the 10 reported tasks (`results/final`, generator 1.1.0, temperature 0, run 2026-12-02 15:07 UTC) with 1 free vision models. Every table is in `results/final/summary.md`; every raw reply is in `results/final/raw/`.
 
-1. **Free vision models cannot be trusted to read a gauge.** Correct answers: `nemotron-3.5-super-vl:free` 3/10 (95% CI 11%-60%). The MAAPAK reader, which measures the needle angle and the printed scale, read 10/10 correctly and was confidently wrong 0 times (it said CHECK MANUALLY 0 times).
-2. **They do not read between the printed numbers.** 4 of the 7 wrong numeric answers were the printed number nearest the needle. A wrong reading missed by a median of `nemotron-3.5-super-vl:free` 1.0 small divisions (the tolerance is half a division). Even with a tolerance four times looser, two divisions, the numeric answers within it would be: `nemotron-3.5-super-vl:free` 7/8.
+1. **Free vision models cannot be trusted to read a gauge.** Correct answers: `nemotron-3.5-super-vl:free` 3/10 (95% CI 11%-60%). The MAAPAK reader, which measures the needle angle against the printed scale, read 10/10 correctly and was confidently wrong 0 times (it said CHECK MANUALLY 0 times).
+2. **They get near the needle, but not to the last small division.** 4 of the 7 wrong numeric answers were the printed number nearest the needle. Within one small division of the true reading: `nemotron-3.5-super-vl:free` 5/8; within the tolerance (half a division): `nemotron-3.5-super-vl:free` 1/8. A wrong reading missed by a median of `nemotron-3.5-super-vl:free` 1.0 small divisions.
 3. **Camera angle and glare are not the main problem; the dial is.** By level: level 2: `nemotron-3.5-super-vl:free` 2/5; level 3: `nemotron-3.5-super-vl:free` 1/5. In the pilot, straight-on gauges with no glare (level 1) were no easier: `nemotron-3.5-super-vl:free` 1/5.
-4. **On the safety panel, a wrong answer is a missed alarm.** Exactly one boiler is over its maximum; naming any other boiler gives the real one an all-clear. Missed: `nemotron-3.5-super-vl:free` 0 of 2 panels; MAAPAK reader 0 of 2.
-6. 1 replies had no final `ANSWER:` line and were scored wrong (the full replies are kept in `results/final/raw/`).
+4. **Comparing is easier than reading.** `nemotron-3.5-super-vl:free` found the boiler over its maximum in 2/2 panels (pilot, before the margin was tightened: 2/2) but read 1/8 numeric gauges correctly. Deciding over or under a printed limit needs less precision than giving a value. A wrong panel answer is a missed alarm: the boiler really over its maximum gets an all-clear. Missed: `nemotron-3.5-super-vl:free` 0 of 2 panels; MAAPAK reader 0 of 2.
+5. 1 reply had no final `ANSWER:` line and was scored wrong (the full replies are in `results/final/raw/`).
 
 10 tasks give wide confidence intervals (shown above): read these findings as how the models failed on these tasks, not as a leaderboard.
 
 ## Hand check
 
-Every reported task was read by eye by a team member (Tarun Mhanta), from the image alone, before the reference answer was shown (`hand-check` command; the person types a reading, then sees the reference). The readings are kept in `tasks/final/hand_check.json`.
+Every reported task is checked by a person (not done yet) in the app's Hand check tab: the person compared the reference answer with the image and with zoomed views of the needle tip, the printed numbers on either side of it and, on panels, each boiler's plate, then marks the reference as matching the picture or not. Verdicts are saved with the time to `tasks/final/hand_check.json`. 0 of 10 references match the picture; 10 not checked yet.
 
-| Task | Read by eye | Reference | Result | Note |
+| Task | Reference | Hand check | Checked by | Note |
 |---|---|---|---|---|
-| `gauge-read_value-d2-classic-s01200` | ya its correct | 2.875 ± 0.25 kg/cm² | **different** | PI-496 |
-| `gauge-read_value-d3-vintage-s01301` | Almost 1.1 | 1.075 ± 0.05 bar | **different** | PI-386 |
-| `gauge-dual_scale-d2-vintage-s11200` | Yeah the needle is A little bit above 70 kg/cm | 5.125 ± 0.25 kg/cm² | **different** | PI-395 |
-| `gauge-dual_scale-d3-vintage-s11300` | PSI | 14.375 ± 0.25 bar | **different** | PI-248 |
-| `gauge-peak_hold-d2-vintage-s21200` | 30 | 30.0 ± 2.5 psi | agrees |  |
-| `gauge-peak_hold-d3-classic-s21300` | I think 4.60 | 4.625 ± 0.25 kg/cm² | **different** | PI-444 |
-| `gauge-offset_scale-d2-modern-s31200` | 64 | 63.75 ± 2.5 °C | agrees |  |
-| `gauge-offset_scale-d3-vintage-s31300` | 2.3 ABOVE LITTLE BIT | 2.65 ± 0.1 bar | **different** | PI-129 |
-| `gauge-safety_panel-d2-modern-s41200` | I think B-4 | B-6 | **different** | Yeah you are correct. It is 8.6 in B-6 |
-| `gauge-safety_panel-d3-modern-s41300` | B-6 | B-5 | **different** | B-5 |
+| `gauge-read_value-d2-classic-s01200` | 2.875 ± 0.25 kg/cm² | not checked yet | | |
+| `gauge-read_value-d3-vintage-s01301` | 1.075 ± 0.05 bar | not checked yet | | |
+| `gauge-dual_scale-d2-vintage-s11200` | 5.125 ± 0.25 kg/cm² | not checked yet | | |
+| `gauge-dual_scale-d3-vintage-s11300` | 14.375 ± 0.25 bar | not checked yet | | |
+| `gauge-peak_hold-d2-vintage-s21200` | 30.0 ± 2.5 psi | not checked yet | | |
+| `gauge-peak_hold-d3-classic-s21300` | 4.625 ± 0.25 kg/cm² | not checked yet | | |
+| `gauge-offset_scale-d2-modern-s31200` | 63.75 ± 2.5 °C | not checked yet | | |
+| `gauge-offset_scale-d3-vintage-s31300` | 2.65 ± 0.1 bar | not checked yet | | |
+| `gauge-safety_panel-d2-modern-s41200` | B-6 | not checked yet | | |
+| `gauge-safety_panel-d3-modern-s41300` | B-5 | not checked yet | | |
+
+## The MAAPAK app
+
+A web app over everything above, in the design of `docs/DESIGN.md` (dark canvas, one yellow accent). It runs
+locally with the commands under Run in Docker (`maapak app`, then open http://localhost:8090), and a static copy
+(`site/`, written by `maapak site`) is published with GitHub Pages so it opens without installing anything.
+
+- **Read a gauge**: pick a reported gauge or upload a photo, ask a question, set a limit. MAAPAK shows the
+  reading ± its uncertainty, SAFE / UNSAFE / CHECK MANUALLY, the four stages of how it read it, and, for a
+  reported task, the reference and what each free model answered. With a key, a free model can be asked too.
+- **AI vs MAAPAK**: the reported results: scores, the findings, accuracy by question type, how close the
+  numeric answers got (within ½, 1, 2, 4 small divisions), how the wrong answers went wrong, the pilot, and
+  every task with every answer.
+- **Task factory**: choose a question type, level, dial style and seed; the factory computes the answer, draws
+  the photo, runs the 10 checks and lists the traps. Seeds that cannot give a fair task are skipped and shown.
+- **Hand check**: each reported task with zoomed views of the needle tip, the printed numbers on either side
+  and the plates, and how the reference is read; a person marks it as matching the picture or not.
+
+The server is the Python standard library (`app/server.py`); the page is plain HTML, CSS and JavaScript with
+the fonts bundled, so nothing is loaded from other sites.
 
 ## Run in Docker
 
@@ -180,12 +208,12 @@ docker build -t maapak .
 # 1. Rebuild the 10 reported tasks from their seeds, prove they are identical, then run the models on them
 #    (and the MAAPAK reader, which needs no key). Choose the models with --models: any OpenRouter model IDs,
 #    comma-separated. Results go to out/rebuild/results.
-docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak reproduce --tasks tasks/final --models "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free"
+docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak reproduce --tasks tasks/final --models "nvidia/nemotron-3.5-super-vl:free"
 
 # 2. Build, check and evaluate one brand-new task. Choose the seed with --seed (any whole number), the question
 #    type with --template (read_value, dual_scale, peak_hold, offset_scale, safety_panel), the level with
 #    --difficulty (1, 2 or 3) and the models with --models. Output goes to out/fresh.
-docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak fresh --seed 7 --template dual_scale --difficulty 3 --models "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free"
+docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak fresh --seed 7 --template dual_scale --difficulty 3 --models "nvidia/nemotron-3.5-super-vl:free"
 ```
 
 Other commands:
@@ -200,15 +228,15 @@ docker run --rm -v "${PWD}:/app" maapak validate --tasks tasks/sample20
 docker run --rm -v "${PWD}:/app" maapak gallery --tasks tasks/sample20
 docker run --rm -v "${PWD}:/app" maapak mutate --tasks tasks/sample20
 # run models (and the reader) on any task folder; a stopped run resumes where it stopped (replies are cached)
-docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak eval --tasks tasks/pilot --out results/pilot --models "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free"
+docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak eval --tasks tasks/pilot --out results/pilot --models "nvidia/nemotron-3.5-super-vl:free"
 # the MAAPAK reader: score it on a task folder, or read any gauge photo (stage images go to out/read)
 docker run --rm -v "${PWD}:/app" maapak reader-eval --tasks tasks/sample20
 docker run --rm -v "${PWD}:/app" maapak read --image path/to/gauge.png --limit 8
-# hand check: a person reads every reported gauge by eye before seeing the answer (interactive, so docker run -it)
-docker run --rm -v "${PWD}:/app" maapak hand-check --tasks tasks/final --sheet
-docker run -it --rm -v "${PWD}:/app" maapak hand-check --tasks tasks/final --by "Your Name"
-# write the README's Pilot results, Key findings and Hand check sections from the results folders
+# write the README's At a glance, Pilot results, Key findings and Hand check sections from the results
 docker run --rm -v "${PWD}:/app" maapak readme
+# the MAAPAK app on http://localhost:8090 (the key is only needed to ask a model live), and its static copy
+docker run --rm -p 127.0.0.1:8090:8090 -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak app
+docker run --rm -v "${PWD}:/app" maapak site
 ```
 
 Free OpenRouter models allow 20 requests a minute and 50 a day per account. The client starts requests at
@@ -227,6 +255,8 @@ limit. `--drop-incomplete` keeps in the results folder only the models that answ
 - `docs/DESIGN.md`: the visual style guide used for the demo UI, from OpenDesignMD (MIT licence, © 2026 Fudge and
   VoltAgent). It describes the public look of clickhouse.com; MAAPAK is not affiliated with ClickHouse and uses
   none of its names, logos or fonts (Inter and JetBrains Mono are open-source).
+- Fonts bundled with the app: Inter and JetBrains Mono, from Fontsource (SIL Open Font License 1.1; the
+  licence texts are in `app/static/`).
 - Development used an AI coding assistant (Claude); all design decisions and every output were reviewed by
   the team.
 
@@ -235,7 +265,7 @@ limit. `--drop-incomplete` keeps in the results folder only the models that answ
 None in the generated tasks: every task is produced and checked by the pipeline, and no task, image or answer
 was edited by hand. Rejected tasks are logged in `rejected.jsonl` with the reasons. The generator was changed
 once because of the pilot (1.0.0 to 1.1.0, see Pilot results), before the reported set was built. The hand
-check is a person reading each image; it changes nothing.
+check is a person comparing each reference answer with its picture; it records a verdict and changes nothing.
 
 ## Limitations
 
@@ -261,7 +291,7 @@ check is a person reading each image; it changes nothing.
 
 ## Slides
 
-The deck follows the organisers' submission template (Step 4).
+The deck follows the organisers' submission template (it comes with the video, in the next step).
 
 ## License
 

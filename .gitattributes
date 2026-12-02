@@ -3,3 +3,6 @@
 *.pptx binary
 *.pdf binary
 *.ttf binary
+*.woff2 binary
+*.jpg binary
+*.jpeg binary
