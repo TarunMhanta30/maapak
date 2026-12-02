@@ -1,61 +1,74 @@
-"""Determinism and generation: the same seed always gives the same data, image, question and answer."""
+"""The generator: tidy scales, exact value <-> angle mapping, deterministic tasks, stated tolerances."""
 import json
-from pathlib import Path
 
 import pytest
 
-from factory.build import build_task, canonical_json, load_tasks
-from gen.families.rack import render as R
-from gen.families.rack.templates import TEMPLATES, make_task_data
-from gen.rng import StableRNG, derive_seed
+from gen.families.gauge import scale as S
+from gen.families.gauge.render import render_array
+from gen.families.gauge.templates import TEMPLATES, TaskRejected, make_task_data
 
-ROOT = Path(__file__).resolve().parent.parent
+SW = {"start_deg": 225.0, "sweep_deg": 270.0}
 
 
-def test_rng_sequence_is_fixed():
-    r = StableRNG(42)
-    assert [round(r.random(), 12) for _ in range(3)] == [0.639426798458, 0.025010755223, 0.275029318369]
-    assert r.randint(1, 48) == 11
-    assert r.choice(["a", "b", "c", "d"]) == "c"
-    assert derive_seed("jaal", 1, "x") == 1481954789214442556
+@pytest.mark.parametrize("lo,hi,step", [(0, 10, 2), (0, 16, 2), (0, 6, 1), (0, 2.5, 0.5), (-1, 3, 0.5),
+                                        (-20, 120, 20), (50, 250, 25)])
+def test_tidy_scales_label_both_ends(lo, hi, step):
+    st, div = S.nice_steps(lo, hi)
+    assert st == step
+    ring = S.make_ring("bar", lo, hi, SW)
+    vals = [l["value"] for l in ring["labels"]]
+    assert vals[0] == lo and vals[-1] == hi
+
+
+def test_angle_and_value_are_inverse():
+    for v in (0.0, 2.35, 7.5, 10.0):
+        a = S.angle_of(SW, 0, 10, v)
+        assert abs(S.value_of(SW, 0, 10, a) - v) < 1e-12
+    assert S.angle_of(SW, 0, 10, 0) == 225.0 and S.angle_of(SW, 0, 10, 10) == -45.0
+
+
+def test_secondary_ring_converts_exactly():
+    ring = S.make_ring("psi", 0, 10, SW, a=S.PSI_PER_BAR, exact=False)
+    lab = next(l for l in ring["labels"] if l["value"] == 100)
+    assert abs(S.value_of(SW, 0, 10, lab["angle"]) * S.PSI_PER_BAR - 100) < 1e-9
+
+
+def test_printed_minus_sign():
+    assert S.label_text(-1) == "−1" and S.label_text(0.5) == "0.5" and S.fmt(-0.25) == "-0.25"
+
+
+def _first(template, level, start=1):
+    for seed in range(start, start + 40):
+        try:
+            return seed, make_task_data(template, seed, level)
+        except TaskRejected:
+            continue
+    raise AssertionError(f"no {template} task in 40 seeds")
 
 
 @pytest.mark.parametrize("template", TEMPLATES)
-def test_same_seed_same_data_and_image(template):
-    a = make_task_data(template, 11, 2, "field")
-    b = make_task_data(template, 11, 2, "field")
-    assert canonical_json(a) == canonical_json(b)
-    assert R.render(a["scene"], a["style"]) == R.render(b["scene"], b["style"])
-    c = make_task_data(template, 12, 2, "field")
-    assert canonical_json(a) != canonical_json(c)
+def test_same_seed_same_task(template):
+    seed, a = _first(template, 2)
+    b = make_task_data(template, seed, 2)
+    assert json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+    assert (render_array(a["scene"]) == render_array(b["scene"])).all()
 
 
 @pytest.mark.parametrize("template", TEMPLATES)
-def test_answer_types(template):
-    d = make_task_data(template, 5, 1, "doc")
+def test_question_states_tolerance_and_unit(template):
+    _, d = _first(template, 3)
     q = d["question"]
-    if q["answer_type"] == "integer":
-        assert isinstance(q["answer"], int)
+    if q["answer_type"] == "number":
+        assert f"±{S.fmt(q['tolerance_abs'])} {q['unit']}" in q["text"]
+        assert q["tolerance_abs"] > 0
     else:
-        assert q["answer_type"] == "label" and isinstance(q["answer"], str)
-    assert str(q["answer"]) not in q["text"].split()
-    assert d["references"]
+        assert q["answer_type"] == "label" and q["answer"].startswith("B-")
+    assert d["references"] and d["traps"]
 
 
-def test_reported_tasks_rebuild_identical(tmp_path):
-    tasks = load_tasks(ROOT / "tasks" / "final")
-    assert len(tasks) == 10
-    for t in tasks[:3]:
-        rec = build_task(t["template"], t["seed"], t["difficulty"], t["style"], tmp_path, check=False, solution=False)
-        assert rec["data_sha256"] == t["data_sha256"]
-        assert rec["image_sha256"] == t["image_sha256"]
-        assert rec["question"] == t["question"] and rec["answer"] == t["answer"]
-
-
-def test_reported_set_covers_every_template_and_style():
-    tasks = load_tasks(ROOT / "tasks" / "final")
-    assert {t["template"] for t in tasks} == set(TEMPLATES)
-    assert {t["style"] for t in tasks} == {"field", "doc"}
-    assert all(t["checks_passed"] for t in tasks)
-    spec = json.loads((ROOT / "configs" / "final.json").read_text())
-    assert spec["rule"] == "first_valid"
+@pytest.mark.parametrize("template", TEMPLATES)
+def test_rebuild_with_recorded_style_is_identical(template):
+    """The judges rebuild from (template, seed, difficulty, style): naming the style must not change the task."""
+    seed, a = _first(template, 3)
+    b = make_task_data(template, seed, 3, a["style"])
+    assert json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)

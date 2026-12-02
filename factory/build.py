@@ -5,7 +5,6 @@ A task folder holds
   data/<id>.json       the structured data of each task (scene, question, answer, traps)
   images/<id>.png      the image, rendered from the data JSON
   checks/<id>.json     the full results of every automatic check
-  solutions/<id>.png   the same image with the answer's cords highlighted (for the hand check and demo)
   rejected.jsonl       tasks that failed a check, with the reasons (pool and selection runs)
   generation_log.json  the funnel: how many were generated, rejected by which check, accepted
 """
@@ -15,8 +14,8 @@ import json
 import time
 from pathlib import Path
 
-from gen.families.rack import render as R
-from gen.families.rack.templates import GENERATOR_VERSION, TaskRejected, make_task_data, solution_cables
+from gen.families.gauge import render as R
+from gen.families.gauge.templates import GENERATOR_VERSION, TaskRejected, make_task_data
 from validate.checks import pixels_sha256, run_checks, sha256, summary
 
 
@@ -25,13 +24,13 @@ def canonical_json(obj) -> bytes:
 
 
 def task_id(template: str, difficulty: int, style: str, seed: int) -> str:
-    return f"rack-{template}-d{difficulty}-{style}-s{seed:05d}"
+    return f"gauge-{template}-d{difficulty}-{style}-s{seed:05d}"
 
 
 def build_task(template: str, seed: int, difficulty: int, style: str | None, out: Path,
-               knob_overrides: dict | None = None, check: bool = True, solution: bool = True) -> dict:
+               knob_overrides: dict | None = None, check: bool = True, reader=None) -> dict:
     out.mkdir(parents=True, exist_ok=True)
-    for sub in ("data", "images", "checks", "solutions"):
+    for sub in ("data", "images", "checks"):
         (out / sub).mkdir(exist_ok=True)
     t0 = time.time()
     data = make_task_data(template, seed, difficulty, style, knob_overrides)
@@ -41,7 +40,7 @@ def build_task(template: str, seed: int, difficulty: int, style: str | None, out
     data_path = out / "data" / f"{tid}.json"
     data_path.write_bytes(data_bytes)                      # 1. data first
     stored = json.loads(data_path.read_bytes())            # 2. the image is drawn from the file on disk
-    png = R.render(stored["scene"], stored["style"])
+    png = R.render(stored["scene"])
     img_path = out / "images" / f"{tid}.png"
     img_path.write_bytes(png)
     q = stored["question"]
@@ -51,6 +50,8 @@ def build_task(template: str, seed: int, difficulty: int, style: str | None, out
         "question": q["text"],
         "answer": q["answer"],
         "answer_type": q["answer_type"],
+        **({"tolerance_abs": q["tolerance_abs"]} if "tolerance_abs" in q else {}),
+        "unit": q.get("unit"),
         "question_type": template,
         "family": stored["family"],
         "template": template,
@@ -68,11 +69,8 @@ def build_task(template: str, seed: int, difficulty: int, style: str | None, out
         "stats": stored["stats"],
         "build_seconds": None,
     }
-    if solution:
-        (out / "solutions" / f"{tid}.png").write_bytes(
-            R.render(stored["scene"], stored["style"], highlight=solution_cables(stored)))
     if check:
-        res = run_checks(rec, out)
+        res = run_checks(rec, out, reader=reader)
         (out / "checks" / f"{tid}.json").write_bytes(canonical_json(res))
         rec["checks"] = summary(res)
         rec["checks_passed"] = all(rec["checks"].values())
@@ -136,7 +134,7 @@ def build_from_spec(spec: dict, out: Path, log=print) -> dict:
                                  "difficulty": diff, "style": rec["style"], "failed": [k for k, ok in
                                                                                      rec["checks"].items() if not ok],
                                  "problems": rec["problems"]})
-                for sub in ("images", "data", "solutions"):
+                for sub in ("images", "data"):
                     p = out / sub / f"{rec['task_id']}.{'json' if sub == 'data' else 'png'}"
                     if p.exists() and spec.get("drop_rejected_files", True):
                         p.unlink()

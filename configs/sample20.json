@@ -1,0 +1,133 @@
+{
+  "name": "sample20",
+  "description": "Step 1 look-over set: every question type at levels 1, 2 and 3, plus one held-out style (stix) per type. Rule first_valid: for each entry the first seed from seed_start that passes every check is kept.",
+  "rule": "first_valid",
+  "max_seeds_per_entry": 40,
+  "entries": [
+    {
+      "template": "read_value",
+      "difficulty": 1,
+      "seed_start": 1,
+      "n": 1
+    },
+    {
+      "template": "read_value",
+      "difficulty": 2,
+      "seed_start": 101,
+      "n": 1
+    },
+    {
+      "template": "read_value",
+      "difficulty": 3,
+      "seed_start": 201,
+      "n": 1
+    },
+    {
+      "template": "read_value",
+      "difficulty": 3,
+      "seed_start": 301,
+      "n": 1,
+      "style": "stix"
+    },
+    {
+      "template": "dual_scale",
+      "difficulty": 1,
+      "seed_start": 1001,
+      "n": 1
+    },
+    {
+      "template": "dual_scale",
+      "difficulty": 2,
+      "seed_start": 1101,
+      "n": 1
+    },
+    {
+      "template": "dual_scale",
+      "difficulty": 3,
+      "seed_start": 1201,
+      "n": 1
+    },
+    {
+      "template": "dual_scale",
+      "difficulty": 3,
+      "seed_start": 1301,
+      "n": 1,
+      "style": "stix"
+    },
+    {
+      "template": "peak_hold",
+      "difficulty": 1,
+      "seed_start": 2001,
+      "n": 1
+    },
+    {
+      "template": "peak_hold",
+      "difficulty": 2,
+      "seed_start": 2101,
+      "n": 1
+    },
+    {
+      "template": "peak_hold",
+      "difficulty": 3,
+      "seed_start": 2201,
+      "n": 1
+    },
+    {
+      "template": "peak_hold",
+      "difficulty": 3,
+      "seed_start": 2301,
+      "n": 1,
+      "style": "stix"
+    },
+    {
+      "template": "offset_scale",
+      "difficulty": 1,
+      "seed_start": 3001,
+      "n": 1
+    },
+    {
+      "template": "offset_scale",
+      "difficulty": 2,
+      "seed_start": 3101,
+      "n": 1
+    },
+    {
+      "template": "offset_scale",
+      "difficulty": 3,
+      "seed_start": 3201,
+      "n": 1
+    },
+    {
+      "template": "offset_scale",
+      "difficulty": 3,
+      "seed_start": 3301,
+      "n": 1,
+      "style": "stix"
+    },
+    {
+      "template": "safety_panel",
+      "difficulty": 1,
+      "seed_start": 4001,
+      "n": 1
+    },
+    {
+      "template": "safety_panel",
+      "difficulty": 2,
+      "seed_start": 4101,
+      "n": 1
+    },
+    {
+      "template": "safety_panel",
+      "difficulty": 3,
+      "seed_start": 4201,
+      "n": 1
+    },
+    {
+      "template": "safety_panel",
+      "difficulty": 3,
+      "seed_start": 4301,
+      "n": 1,
+      "style": "stix"
+    }
+  ]
+}

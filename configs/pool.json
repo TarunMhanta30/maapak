@@ -1,306 +1,156 @@
 {
   "name": "pool",
+  "description": "A wider pool for pilots and for measuring the reader: every question type x levels 1-3 x seeds 1-4.",
   "rule": "all",
-  "description": "Pilot 0 pool: every template at every difficulty, both styles, seeds 1-3.",
   "entries": [
     {
-      "template": "trace_port",
+      "template": "read_value",
       "difficulty": 1,
-      "style": "field",
       "seeds": [
         1,
         2,
-        3
+        3,
+        4
       ]
     },
     {
-      "template": "trace_port",
+      "template": "read_value",
+      "difficulty": 2,
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "template": "read_value",
+      "difficulty": 3,
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "template": "dual_scale",
       "difficulty": 1,
-      "style": "doc",
       "seeds": [
         1,
         2,
-        3
+        3,
+        4
       ]
     },
     {
-      "template": "trace_port",
+      "template": "dual_scale",
       "difficulty": 2,
-      "style": "field",
       "seeds": [
         1,
         2,
-        3
+        3,
+        4
       ]
     },
     {
-      "template": "trace_port",
-      "difficulty": 2,
-      "style": "doc",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "trace_port",
+      "template": "dual_scale",
       "difficulty": 3,
-      "style": "field",
       "seeds": [
         1,
         2,
-        3
+        3,
+        4
       ]
     },
     {
-      "template": "trace_port",
-      "difficulty": 3,
-      "style": "doc",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "trace_vlan",
+      "template": "peak_hold",
       "difficulty": 1,
-      "style": "field",
       "seeds": [
         1,
         2,
-        3
+        3,
+        4
       ]
     },
     {
-      "template": "trace_vlan",
+      "template": "peak_hold",
+      "difficulty": 2,
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "template": "peak_hold",
+      "difficulty": 3,
+      "seeds": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "template": "offset_scale",
       "difficulty": 1,
-      "style": "doc",
       "seeds": [
         1,
         2,
-        3
+        3,
+        4
       ]
     },
     {
-      "template": "trace_vlan",
+      "template": "offset_scale",
       "difficulty": 2,
-      "style": "field",
       "seeds": [
         1,
         2,
-        3
+        3,
+        4
       ]
     },
     {
-      "template": "trace_vlan",
-      "difficulty": 2,
-      "style": "doc",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "trace_vlan",
+      "template": "offset_scale",
       "difficulty": 3,
-      "style": "field",
       "seeds": [
         1,
         2,
-        3
+        3,
+        4
       ]
     },
     {
-      "template": "trace_vlan",
-      "difficulty": 3,
-      "style": "doc",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "count_vlan",
+      "template": "safety_panel",
       "difficulty": 1,
-      "style": "field",
       "seeds": [
         1,
         2,
-        3
+        3,
+        4
       ]
     },
     {
-      "template": "count_vlan",
-      "difficulty": 1,
-      "style": "doc",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "count_vlan",
+      "template": "safety_panel",
       "difficulty": 2,
-      "style": "field",
       "seeds": [
         1,
         2,
-        3
+        3,
+        4
       ]
     },
     {
-      "template": "count_vlan",
-      "difficulty": 2,
-      "style": "doc",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "count_vlan",
+      "template": "safety_panel",
       "difficulty": 3,
-      "style": "field",
       "seeds": [
         1,
         2,
-        3
-      ]
-    },
-    {
-      "template": "count_vlan",
-      "difficulty": 3,
-      "style": "doc",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "ot_breach",
-      "difficulty": 1,
-      "style": "field",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "ot_breach",
-      "difficulty": 1,
-      "style": "doc",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "ot_breach",
-      "difficulty": 2,
-      "style": "field",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "ot_breach",
-      "difficulty": 2,
-      "style": "doc",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "ot_breach",
-      "difficulty": 3,
-      "style": "field",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "ot_breach",
-      "difficulty": 3,
-      "style": "doc",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "spof",
-      "difficulty": 1,
-      "style": "field",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "spof",
-      "difficulty": 1,
-      "style": "doc",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "spof",
-      "difficulty": 2,
-      "style": "field",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "spof",
-      "difficulty": 2,
-      "style": "doc",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "spof",
-      "difficulty": 3,
-      "style": "field",
-      "seeds": [
-        1,
-        2,
-        3
-      ]
-    },
-    {
-      "template": "spof",
-      "difficulty": 3,
-      "style": "doc",
-      "seeds": [
-        1,
-        2,
-        3
+        3,
+        4
       ]
     }
   ]

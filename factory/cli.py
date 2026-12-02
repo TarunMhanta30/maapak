@@ -1,17 +1,14 @@
-"""JAAL command line. Run `python -m factory --help`.
+"""MAAPAK command line. Run `python -m factory --help` (in Docker: `docker run --rm maapak --help`).
 
   generate   build tasks from a spec file (configs/*.json) into a task folder, every check run
   build      build one task (template, seed, difficulty, style)
   validate   re-run every automatic check on an existing task folder
+  gallery    one picture of a whole task folder: every gauge with its answer
+  mutate     break valid tasks on purpose and show which checks catch each break
   eval       run models on a task folder, write responses.csv, run_config.json, raw replies
   reproduce  rebuild a task folder from its seeds, prove it is identical, then evaluate and score it
   fresh      build, check, evaluate and score one brand-new task end to end
   report     write summary.md / summary.json for a results folder
-  audit      pilot 0: what the factory's own checks and shortcut baselines say about a task folder
-  pilot      generate a pilot set, evaluate it, summarise it
-  readme     refresh the auto-generated tables in README.md from the results
-  slides     regenerate slides/JAAL_slides.pptx with the current numbers
-  site       rebuild the demo page data (site/data.js, site/assets)
   check      run the organisers' Track 2 format checker on this repository
 """
 from __future__ import annotations
@@ -20,6 +17,7 @@ import argparse
 import json
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -41,33 +39,72 @@ def cmd_generate(a):
 
 
 def cmd_build(a):
-    from gen.families.rack.templates import TaskRejected
+    from gen.families.gauge.templates import TaskRejected
     from .build import build_task
     try:
         rec = build_task(a.template, a.seed, a.difficulty, a.style, Path(a.out))
     except TaskRejected as e:
-        print(f"seed {a.seed} could not produce a fair {a.template} scene ({e}); try another seed")
+        print(f"seed {a.seed} could not produce a fair {a.template} task ({e}); try another seed")
         return 2
-    print(json.dumps({k: rec[k] for k in ("task_id", "question", "answer", "checks_passed")}, indent=2))
+    print(json.dumps({k: rec[k] for k in ("task_id", "question", "answer", "checks_passed")}, indent=2,
+                     ensure_ascii=False))
     if not rec["checks_passed"]:
         print("\n".join(rec["problems"]))
     return 0 if rec["checks_passed"] else 1
 
 
 def cmd_validate(a):
-    from validate.checks import run_checks, summary
+    from validate.checks import PENDING, run_checks, summary
     from .build import load_tasks
     folder = Path(a.tasks)
+    tasks = load_tasks(folder)
     bad = 0
-    for t in load_tasks(folder):
-        res = run_checks(t, folder)
-        s = summary(res)
+    for t in tasks:
+        s = summary(run_checks(t, folder))
         ok = all(s.values())
         bad += not ok
         fails = [k for k, v in s.items() if not v]
-        print(f"{'PASS' if ok else 'FAIL'}  {t['task_id']}" + (f"  failed: {', '.join(fails)}" if fails else ""))
-    print(f"{bad} task(s) failed")
+        print(f"{'PASS' if ok else 'FAIL'}  {t['task_id']}  ({sum(s.values())}/{len(s)} checks)"
+              + (f"  failed: {', '.join(fails)}" if fails else ""))
+    note = f" ({', '.join(PENDING)} is added in Step 2)" if PENDING else ""
+    print(f"{len(tasks) - bad}/{len(tasks)} tasks pass every check{note}")
     return 1 if bad else 0
+
+
+def cmd_gallery(a):
+    from .gallery import gallery
+    out = Path(a.out) if a.out else Path(a.tasks) / "gallery.png"
+    gallery(Path(a.tasks), out, cols=a.cols)
+    print(f"wrote {out}")
+    return 0
+
+
+def cmd_mutate(a):
+    from validate.mutation import MUTATIONS, run_mutation
+    from .build import load_tasks
+    folder = Path(a.tasks)
+    tasks = load_tasks(folder)
+    picked, seen = [], Counter()
+    for t in tasks:
+        if seen[t["question_type"]] < a.per_type:
+            picked.append(t)
+            seen[t["question_type"]] += 1
+    rows = []
+    print(f"mutation testing: {len(MUTATIONS)} kinds of break x {len(picked)} valid tasks "
+          f"({a.per_type} per question type)")
+    for name in MUTATIONS:
+        res = [r for r in (run_mutation(name, t, folder) for t in picked) if r is not None]
+        caught = sum(r["caught"] for r in res)
+        by = Counter(k for r in res for k in r["caught_by"])
+        rows.append({"mutation": name, "applied": len(res), "caught": caught, "caught_by": dict(by)})
+        print(f"  {'CAUGHT' if caught == len(res) else 'MISSED'}  {name:26s} {caught}/{len(res)}  "
+              f"by: {', '.join(f'{k} ({v})' for k, v in by.most_common())}")
+    total, caught = sum(r["applied"] for r in rows), sum(r["caught"] for r in rows)
+    print(f"{caught}/{total} broken tasks caught ({caught / total:.0%})")
+    out = Path(a.out) if a.out else folder / "mutation_report.json"
+    out.write_text(json.dumps({"caught": caught, "total": total, "mutations": rows}, indent=2), encoding="utf-8")
+    print(f"wrote {out}")
+    return 0 if caught == total else 1
 
 
 def cmd_eval(a):
@@ -85,14 +122,11 @@ def cmd_eval(a):
 
 
 def cmd_reproduce(a):
-    from validate.checks import pixels_sha256, sha256
     from .build import build_task, canonical_json, load_tasks
-    src = Path(a.tasks)
-    out = Path(a.out)
+    src, out = Path(a.tasks), Path(a.out)
     tasks = load_tasks(src)
     print(f"rebuilding {len(tasks)} tasks from their seeds -> {out}")
-    same = 0
-    rebuilt = []
+    same, rebuilt = 0, []
     for t in tasks:
         rec = build_task(t["template"], t["seed"], t["difficulty"], t["style"], out, t.get("knob_overrides") or {},
                          check=not a.skip_checks)
@@ -105,7 +139,8 @@ def cmd_reproduce(a):
         flags = " ".join(f"{k}={'same' if v else 'DIFF'}" for k, v in checks.items())
         print(f"  {'IDENTICAL' if ok else 'DIFFERENT'}  {t['task_id']}  {flags}")
         rebuilt.append({k: v for k, v in rec.items() if k not in ("problems", "build_seconds")})
-    (out / "tasks.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rebuilt), encoding="utf-8")
+    (out / "tasks.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rebuilt),
+                                     encoding="utf-8")
     (out / "reproduce_report.json").write_bytes(canonical_json({"identical": same, "total": len(tasks)}))
     print(f"{same}/{len(tasks)} tasks rebuilt identical (data, pixels, question, answer)")
     code = 0 if same == len(tasks) else 1
@@ -118,18 +153,16 @@ def cmd_reproduce(a):
 def cmd_fresh(a):
     from eval.report import markdown, write_summary
     from eval.run import evaluate
-    from gen.families.rack.templates import TEMPLATES
+    from gen.families.gauge.templates import TEMPLATES, TaskRejected
     from gen.rng import StableRNG
     from .build import build_task
-    rng = StableRNG(a.seed)
-    template = a.template or rng.choice(TEMPLATES)
+    template = a.template or StableRNG(a.seed).choice(TEMPLATES)
     out = Path(a.out)
     print(f"fresh task: template={template} seed={a.seed} difficulty={a.difficulty}")
-    from gen.families.rack.templates import TaskRejected
     try:
         rec = build_task(template, a.seed, a.difficulty, a.style, out / "tasks")
     except TaskRejected as e:
-        print(f"  seed {a.seed} could not produce a fair scene ({e}); it is dropped, never scored. Try another seed.")
+        print(f"  seed {a.seed} could not produce a fair task ({e}); it is dropped, never scored. Try another seed.")
         return 2
     print(f"  task {rec['task_id']}\n  question: {rec['question']}\n  reference answer: {rec['answer']!r}")
     for k, ok in rec["checks"].items():
@@ -138,7 +171,7 @@ def cmd_fresh(a):
         print("  this seed did not give a valid task (it would be dropped, never scored); try another seed")
         print("  " + "\n  ".join(rec["problems"]))
         return 2
-    (out / "tasks" / "tasks.jsonl").write_text(json.dumps(rec) + "\n", encoding="utf-8")
+    (out / "tasks" / "tasks.jsonl").write_text(json.dumps(rec, ensure_ascii=False) + "\n", encoding="utf-8")
     if a.no_eval:
         return 0
     settings = {"temperature": 0, "max_tokens": a.max_tokens, "reasoning": {"effort": a.effort}}
@@ -156,56 +189,16 @@ def cmd_report(a):
     return 0
 
 
-def cmd_audit(a):
-    from .audit import audit
-    audit(Path(a.tasks), Path(a.out))
-    return 0
-
-
-def cmd_pilot(a):
-    a.spec = a.spec
-    a.out = str(ROOT / "tasks" / "pilots" / a.name)
-    cmd_generate(a)
-    a.tasks = a.out
-    a.out = str(ROOT / "results" / "pilots" / a.name)
-    a.title = f"Pilot {a.name}"
-    return cmd_eval(a)
-
-
-def cmd_readme(a):
-    from .readme import refresh
-    refresh(ROOT)
-    return 0
-
-
-def cmd_slides(a):
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("make_slides", ROOT / "scripts" / "make_slides.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    mod.main()
-    return 0
-
-
-def cmd_site(a):
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("build_site", ROOT / "scripts" / "build_site.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    mod.main()
-    return 0
-
-
 def cmd_check(a):
     return subprocess.call([sys.executable, str(ROOT / "tools" / "track2-format-check" / "check_submission.py"),
                             a.target] + (["--strict"] if a.strict else []))
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="factory", description="JAAL: a visual task factory for network rack cabling")
+    ap = argparse.ArgumentParser(prog="factory", description="MAAPAK: a visual task factory for industrial gauges")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    def eval_args(p, default_out=None):
+    def eval_args(p):
         p.add_argument("--models", default=MODELS, help=f"comma-separated OpenRouter model IDs (default {MODELS})")
         p.add_argument("--max-tokens", type=int, default=64000)
         p.add_argument("--effort", default="high", help="reasoning effort (default high)")
@@ -215,34 +208,60 @@ def main(argv=None):
         p.add_argument("--allow-mock", action="store_true")
         p.add_argument("--title", default="Results")
 
-    p = sub.add_parser("generate"); p.add_argument("--spec", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("generate", help="build tasks from a spec file")
+    p.add_argument("--spec", required=True)
+    p.add_argument("--out", required=True)
     p.set_defaults(fn=cmd_generate)
-    p = sub.add_parser("build")
-    p.add_argument("--template", required=True); p.add_argument("--seed", type=int, required=True)
-    p.add_argument("--difficulty", type=int, default=3); p.add_argument("--style", default=None)
-    p.add_argument("--out", default="out/build"); p.set_defaults(fn=cmd_build)
-    p = sub.add_parser("validate"); p.add_argument("--tasks", required=True); p.set_defaults(fn=cmd_validate)
-    p = sub.add_parser("eval"); p.add_argument("--tasks", required=True); p.add_argument("--out", required=True)
-    eval_args(p); p.set_defaults(fn=cmd_eval)
-    p = sub.add_parser("reproduce"); p.add_argument("--tasks", default="tasks/final")
-    p.add_argument("--out", default="out/rebuild/tasks"); p.add_argument("--results", default="out/rebuild/results")
-    p.add_argument("--no-eval", action="store_true"); p.add_argument("--skip-checks", action="store_true")
-    eval_args(p); p.set_defaults(fn=cmd_reproduce)
-    p = sub.add_parser("fresh"); p.add_argument("--seed", type=int, required=True)
-    p.add_argument("--template", default=None); p.add_argument("--difficulty", type=int, default=3)
-    p.add_argument("--style", default=None); p.add_argument("--out", default="out/fresh")
-    p.add_argument("--no-eval", action="store_true"); eval_args(p); p.set_defaults(fn=cmd_fresh)
-    p = sub.add_parser("report"); p.add_argument("--results", required=True); p.add_argument("--title", default="Results")
+    p = sub.add_parser("build", help="build one task")
+    p.add_argument("--template", required=True)
+    p.add_argument("--seed", type=int, required=True)
+    p.add_argument("--difficulty", type=int, default=3)
+    p.add_argument("--style", default=None)
+    p.add_argument("--out", default="out/build")
+    p.set_defaults(fn=cmd_build)
+    p = sub.add_parser("validate", help="re-run every check on a task folder")
+    p.add_argument("--tasks", required=True)
+    p.set_defaults(fn=cmd_validate)
+    p = sub.add_parser("gallery", help="one picture of a whole task folder")
+    p.add_argument("--tasks", required=True)
+    p.add_argument("--out", default=None)
+    p.add_argument("--cols", type=int, default=4)
+    p.set_defaults(fn=cmd_gallery)
+    p = sub.add_parser("mutate", help="break valid tasks on purpose; every break must be caught")
+    p.add_argument("--tasks", required=True)
+    p.add_argument("--per-type", type=int, default=1, help="valid tasks to break per question type (default 1)")
+    p.add_argument("--out", default=None)
+    p.set_defaults(fn=cmd_mutate)
+    p = sub.add_parser("eval", help="run models on a task folder")
+    p.add_argument("--tasks", required=True)
+    p.add_argument("--out", required=True)
+    eval_args(p)
+    p.set_defaults(fn=cmd_eval)
+    p = sub.add_parser("reproduce", help="rebuild a task folder from its seeds and prove it is identical")
+    p.add_argument("--tasks", default="tasks/final")
+    p.add_argument("--out", default="out/rebuild/tasks")
+    p.add_argument("--results", default="out/rebuild/results")
+    p.add_argument("--no-eval", action="store_true")
+    p.add_argument("--skip-checks", action="store_true")
+    eval_args(p)
+    p.set_defaults(fn=cmd_reproduce)
+    p = sub.add_parser("fresh", help="build, check, evaluate and score one new task")
+    p.add_argument("--seed", type=int, required=True)
+    p.add_argument("--template", default=None)
+    p.add_argument("--difficulty", type=int, default=3)
+    p.add_argument("--style", default=None)
+    p.add_argument("--out", default="out/fresh")
+    p.add_argument("--no-eval", action="store_true")
+    eval_args(p)
+    p.set_defaults(fn=cmd_fresh)
+    p = sub.add_parser("report", help="summarise a results folder")
+    p.add_argument("--results", required=True)
+    p.add_argument("--title", default="Results")
     p.set_defaults(fn=cmd_report)
-    p = sub.add_parser("audit"); p.add_argument("--tasks", required=True); p.add_argument("--out", required=True)
-    p.set_defaults(fn=cmd_audit)
-    p = sub.add_parser("pilot"); p.add_argument("--spec", required=True); p.add_argument("--name", required=True)
-    eval_args(p); p.set_defaults(fn=cmd_pilot)
-    p = sub.add_parser("readme"); p.set_defaults(fn=cmd_readme)
-    p = sub.add_parser("slides"); p.set_defaults(fn=cmd_slides)
-    p = sub.add_parser("site"); p.set_defaults(fn=cmd_site)
-    p = sub.add_parser("check"); p.add_argument("target", nargs="?", default=str(ROOT))
-    p.add_argument("--strict", action="store_true"); p.set_defaults(fn=cmd_check)
+    p = sub.add_parser("check", help="run the organisers' format checker")
+    p.add_argument("target", nargs="?", default=str(ROOT))
+    p.add_argument("--strict", action="store_true")
+    p.set_defaults(fn=cmd_check)
     a = ap.parse_args(argv)
     return a.fn(a)
 

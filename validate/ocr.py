@@ -1,9 +1,12 @@
-"""Legibility at the size a model actually sees, checked with Tesseract OCR.
+"""Legible at model size: shrink the finished picture to 768 px on its short side (a conservative size a
+vision model may be given), cut out every printed text the answer depends on, straighten it with the known
+camera homography, and have Tesseract read it. Every one must read back exactly, and be at least 9 px tall at that size (Tesseract can read text that
+is too small for a person once it is enlarged, so size is checked on its own).
 
-Providers shrink large images before a model sees them (one common rule: the short side becomes 768 px,
-i.e. 2/3 of our 1152 px). We shrink the PNG the same way, crop every label the question depends on and
-read it with Tesseract. A label that OCR cannot read at that size is not reliably legible, and the task is
-rejected: difficulty must come from tracing, never from unreadable print.
+Texts the answer depends on: on each side of every pointer asked about, the visible printed numbers
+within two steps (at least one per side must read back); the unit of the scale asked about; and on a
+panel, every tag plate (tag and maximum). Straightening only undoes the camera geometry so Tesseract can
+work; it does not sharpen, de-glare or denoise, so blur, glare and noise count against legibility.
 """
 from __future__ import annotations
 
@@ -12,160 +15,134 @@ import re
 import cv2
 import numpy as np
 import pytesseract
-from PIL import Image, ImageOps
+from PIL import Image
 
-from gen.families.rack.render import card_layout
+from gen.families.gauge import camera as C
+from gen.families.gauge.render import text_box, text_size
+from gen.families.gauge.templates import model_scale
 
-MODEL_SCALE = 768 / 1152
-DIGITS = "0123456789"
+from .fairness import readable_numbers
 
-
-def _glyphs(img: Image.Image, box, scale: float, pad: int = 2, up: int = 6) -> Image.Image:
-    """Crop a label, enlarge it, binarise it (dark text on white) and drop anything touching the crop's
-    top or bottom edge (slivers of port frames or cords next to the label), leaving only the glyphs."""
-    x0, y0, x1, y1 = (v * scale for v in box)
-    crop = img.crop((int(x0 - pad - 2), int(y0 - pad), int(x1 + pad + 3), int(y1 + pad + 1)))
-    crop = crop.resize((crop.width * up, crop.height * up), Image.LANCZOS).convert("L")
-    arr = np.asarray(crop)
-    if np.median(arr) < 128:                   # light text on a dark faceplate
-        arr = 255 - arr
-    thr = _otsu(arr)
-    ink = (arr <= thr).astype(np.uint8)
-    n, lab, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
-    h, w = ink.shape
-    keep = np.zeros_like(ink)
-    for i in range(1, n):
-        x, y, ww, hh, area = stats[i]
-        if y == 0 or y + hh >= h or area < 2 * up:   # frame slivers enter from above or below
-            continue
-        keep[lab == i] = 1
-    bw = Image.fromarray(((1 - keep) * 255).astype(np.uint8))
-    return ImageOps.expand(bw, border=24, fill=255)
+NUM_WL = "0123456789.-"
+MIN_TEXT_PX = 9.0  # smallest text height, at model size, that counts as legible to a person
+CROP_H = 64
 
 
-def _read(img: Image.Image, box, whitelist: str, psm: int = 8, scale: float = 1.0, pad: int = 2) -> list:
-    """Tesseract on the cleaned glyphs, in its single-word, single-line, raw-line and (for one glyph)
-    single-character modes, at two enlargements. Returns every non-empty reading: a label counts as
-    legible when a standard OCR setting reads it exactly."""
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9.\-]", "", s.lower().replace("²", "2").replace("°", ""))
+
+
+def _num(s: str):
+    s = s.strip().replace("\u2212", "-").replace("—", "-").replace("–", "-").replace(" ", "")
+    if not re.fullmatch(r"-?\d+(\.\d+)?", s):
+        return None
+    return float(s)
+
+
+def _crop(img: np.ndarray, H, item: dict) -> np.ndarray:
+    box = text_box(item["text"], item["font"], item["h"], item["center"], pad=0.32)
+    quad = C.project(H, box).astype(np.float32)
+    w, h = text_size(item["text"], item["font"], item["h"])
+    ow = int(round(CROP_H * (w + 0.64 * item["h"]) / (h + 0.64 * item["h"])))
+    dst = np.array([[0, CROP_H - 1], [ow - 1, CROP_H - 1], [ow - 1, 0], [0, 0]], dtype=np.float32)
+    M = cv2.getPerspectiveTransform(quad - 0.5, dst)
+    out = cv2.warpPerspective(img, M, (ow, CROP_H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    return out
+
+
+def text_px(H, item: dict) -> float:
+    """Height in pixels of a text as drawn: the distance between the midpoints of its box's bottom and top."""
+    b = C.project(H, text_box(item["text"], item["font"], item["h"], item["center"]))
+    return float(np.linalg.norm((b[2] + b[3]) / 2 - (b[0] + b[1]) / 2))
+
+
+def _variants(crop: np.ndarray):
+    g = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+    g = cv2.copyMakeBorder(g, 16, 16, 16, 16, cv2.BORDER_REPLICATE)
+    yield g
+    _, b = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    yield b
+
+
+def read_text(crop: np.ndarray, numeric: bool):
+    """Tesseract readings of a crop, tried in turn (grey and Otsu-binarised, line and word modes)."""
+    for v in _variants(crop):
+        for psm in (7, 8):
+            cfg = f"--psm {psm} -c tessedit_char_whitelist={NUM_WL}" if numeric else f"--psm {psm}"
+            yield pytesseract.image_to_string(Image.fromarray(v), config=cfg).strip()
+
+
+def _reads(crop: np.ndarray, item: dict) -> tuple[bool, list[str]]:
     seen = []
-    modes = [psm, 7, 13] + ([10] if len(whitelist) <= 11 else [])
-    for up in (6, 4):
-        bw = _glyphs(img, box, scale, pad, up)
-        for mode in dict.fromkeys(modes):
-            cfg = f"--psm {mode} --oem 1 -c tessedit_char_whitelist={whitelist}"
-            txt = pytesseract.image_to_string(bw, config=cfg).strip()
-            if txt:
-                seen.append(txt)
-    return seen
+    numeric = item["kind"] == "number"
+    for t in read_text(crop, numeric):
+        seen.append(t)
+        if numeric:
+            v = _num(t)
+            if v is not None and abs(v - item["value"]) < 1e-9:
+                return True, seen
+        else:
+            got, want = _norm(t), _norm(item["text"])
+            if item["kind"] == "unit":
+                core = re.sub(r"[^a-z]", "", want.replace("kgcm2", "kgcm"))
+                if core and core in re.sub(r"[^a-z]", "", got):
+                    return True, seen
+            elif item["kind"] == "max":
+                mw = re.match(r"max(-?[\d.]+)([a-z]+)", want.replace("kgcm2", "kgcm"))
+                mg = re.match(r"max(-?[\d.]+?)([a-z]+)", got.replace("kgcm2", "kgcm"))
+                if mw and mg and mg.group(1) == mw.group(1) and mg.group(2).startswith(mw.group(2)):
+                    return True, seen
+            elif got == want:
+                return True, seen
+    return False, seen
 
 
-def _otsu(a: np.ndarray) -> int:
-    hist = np.bincount(a.ravel(), minlength=256).astype(float)
-    total = a.size
-    sum_all = (np.arange(256) * hist).sum()
-    w_b = sum_b = 0.0
-    best, thr = -1.0, 127
-    for t in range(256):
-        w_b += hist[t]
-        if w_b == 0 or w_b == total:
-            continue
-        sum_b += t * hist[t]
-        m_b = sum_b / w_b
-        m_f = (sum_all - sum_b) / (total - w_b)
-        between = w_b * (total - w_b) * (m_b - m_f) ** 2
-        if between > best:
-            best, thr = between, t
-    return thr
-
-
-def _text_box(x, y, text, px, ha="left"):
-    w = 0.62 * px * len(text) + 2
-    x0 = x if ha == "left" else x - w / 2
-    return (x0, y - px * 0.62, x0 + w, y + px * 0.62)
-
-
-def labels_to_read(data: dict) -> list[dict]:
-    """The printed text the question depends on: (box, expected text, whitelist, critical?)."""
-    t, q, scene = data["template"], data["question"], data["scene"]
-    ports = {f"{p['device']}:{p['name']}": p for d in scene["devices"] for p in d["ports"]}
+def required_texts(data: dict) -> list[dict]:
+    sc = data["scene"]
     items = []
-
-    def port(key, critical):
-        p = ports[key]
-        items.append({"what": f"port label {key}", "box": p["label_box"], "expect": p["name"],
-                      "whitelist": DIGITS if p["name"].isdigit() else "eth0123456789", "critical": critical})
-
-    traps = [tr for tr in data["traps"] if "answer" in tr]
-    if t in ("trace_port", "trace_vlan"):
-        port(q["start"], True)
-        port(q["end"], True)
-        end_dev = q["end"].split(":")[0]
-        for tr in traps:
-            num = tr.get("port", tr["answer"]) if t == "trace_vlan" else tr["answer"]
-            key = f"{end_dev}:{num}"
-            if key in ports and key != q["end"]:
-                port(key, False)
-    if t in ("trace_vlan", "count_vlan"):
-        lay = card_layout(scene["card"])
-        for row in lay["rows"]:
-            x, v = row["vlan"]
-            items.append({"what": f"port map VLAN {v}", "box": _text_box(x, row["y"], v, 14), "expect": v,
-                          "whitelist": DIGITS, "critical": True})
-            x, rng_ = row["ports"]
-            lo, hi = rng_.split("–")
-            items.append({"what": f"port map range {rng_}", "box": _text_box(x, row["y"], rng_, 14),
-                          "expect": f"{lo}-{hi}", "whitelist": DIGITS + "-", "critical": False, "psm": 7})
-    if t == "count_vlan":
-        panel = q["params"]["panel"]
-        for c in scene["cables"]:
-            for key in (c["a"], c["b"]):
-                if key.startswith("SW-ACC-01:"):
-                    other = c["b"] if key == c["a"] else c["a"]
-                    if other.startswith(panel + ":"):
-                        port(key, True)
-    if t == "ot_breach":
-        for c in scene["cables"]:
-            for key in (c["a"], c["b"]):
-                if key.startswith("SW-OT-01:"):
-                    port(key, key.split(":")[1] == str(q["answer"]))
-        for d in scene["devices"]:
-            if d.get("zone") and d["meta"].get("zone_box"):
-                items.append({"what": f"zone tag {d['id']}", "box": d["meta"]["zone_box"], "expect": d["zone"],
-                              "whitelist": "OTI", "critical": False, "psm": 7, "tag_colour": True})
-    if t == "spof":
-        for d in scene["devices"]:
-            if d["kind"] == "server":
-                items.append({"what": f"server label {d['id']}", "box": d["meta"]["name_box"], "expect": d["name"],
-                              "whitelist": "abcdefghijklmnopqrstuvwxyz0123456789-", "critical": d["id"] == q["answer"],
-                              "psm": 7, "pad": -2})
+    for q in data["asked"]:
+        g = sc["gauges"][q["gauge"]]
+        ring = g["rings"][q["ring"]]
+        nd = next(n for n in g["needles"] if n["kind"] == q["needle"])
+        val = ring["a"] * nd["value"] + ring["b"]
+        below, above = readable_numbers(g, ring, val)
+        for side, labs in (("low", below), ("high", above)):
+            for lab in labs:
+                items.append({"kind": "number", "text": lab["text"], "value": lab["value"], "font": lab["font"],
+                              "h": lab["h"], "center": lab["center"], "group": f"{g['id']}:{q['needle']}:{side}"})
+        if data["template"] != "safety_panel":
+            for t in g.get("texts", []):
+                if t.get("role") == "unit" and t.get("ring") == q["ring"]:
+                    items.append({"kind": "unit", "text": t["text"], "font": t["font"], "h": t["h"],
+                                  "center": t["center"], "group": f"{g['id']}:unit"})
+    for p in sc.get("plates", []):
+        if p.get("protect"):
+            for k, ln in enumerate(p["lines"]):
+                items.append({"kind": "tag" if k == 0 else "max", "text": ln["text"], "font": ln["font"],
+                              "h": ln["h"], "center": ln["center"], "group": f"plate:{ln['text']}"})
     return items
 
 
 def check_legibility(data: dict, rgb: np.ndarray) -> dict:
-    full = Image.fromarray(rgb[..., :3])
-    small = full.resize((round(full.width * MODEL_SCALE), round(full.height * MODEL_SCALE)), Image.LANCZOS)
-    rows, problems = [], []
-    arr_small = np.asarray(small).astype(float)
-    for it in labels_to_read(data):
-        if it.get("tag_colour"):
-            x0, y0, x1, y1 = (int(round(v * MODEL_SCALE)) for v in it["box"])
-            med = np.median(arr_small[y0 + 2:y1 - 1, x0 + 2:x1 - 1].reshape(-1, 3), axis=0)
-            colour = "OT" if med[0] > med[2] + 60 else ("IT" if med[2] > med[0] + 60 else "?")
-            ok_c = colour == it["expect"]
-            rows.append({"what": it["what"] + " colour", "expect": it["expect"], "read": colour, "ok": ok_c,
-                         "critical": True})
-            if not ok_c:
-                problems.append(f"{it['what']}: tag colour reads as {colour}, expected {it['expect']}")
-        readings = _read(small, it["box"], it["whitelist"], it.get("psm", 8), MODEL_SCALE, it.get("pad", 2))
-        norms = [re.sub(r"\s+", "", g) for g in readings]
-        ok = it["expect"] in norms
-        got = readings[norms.index(it["expect"])] if ok else (readings[0] if readings else "")
-        rows.append({"what": it["what"], "expect": it["expect"], "read": got, "ok": ok, "critical": it["critical"]})
-        if not ok and it["critical"]:
-            problems.append(f"{it['what']}: OCR read {got!r}, expected {it['expect']!r}")
-    n = len(rows)
-    share = sum(r["ok"] for r in rows) / n if n else 1.0
-    if share < 0.85:
-        problems.append(f"only {share:.0%} of the labels read correctly at model resolution")
-    return {"pass": not problems, "problems": problems, "read_share": round(share, 3), "labels": rows,
-            "scale": round(MODEL_SCALE, 4)}
+    sc = data["scene"]
+    s = model_scale(sc["canvas"])
+    h, w = rgb.shape[:2]
+    small = np.asarray(Image.fromarray(rgb).resize((round(w * s), round(h * s)), Image.BICUBIC))
+    Hs = (np.diag([s, s, 1.0]) @ np.asarray(sc["H"]).reshape(3, 3)).ravel()
+    groups: dict[str, list] = {}
+    detail = []
+    for it in required_texts(data):
+        px = text_px(Hs, it)
+        ok, seen = _reads(_crop(small, Hs, it), it) if px >= MIN_TEXT_PX else (False, ["(too small)"])
+        groups.setdefault(it["group"], []).append(ok)
+        detail.append({"text": it["text"], "group": it["group"], "read": ok, "height_px": round(px, 1),
+                       "tesseract": seen[-1] if seen else ""})
+    probs = []
+    for gname, oks in groups.items():
+        if ":low" in gname or ":high" in gname:
+            if not any(oks):
+                probs.append(f"no printed number on the {gname.split(':')[-1]} side of {gname.rsplit(':', 1)[0]} "
+                             "reads back at model size")
+        elif not all(oks):
+            probs.append(f"{gname} does not read back at model size")
+    return {"pass": not probs, "problems": probs, "model_scale": round(s, 4), "texts": detail}

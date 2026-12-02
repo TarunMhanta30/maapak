@@ -8,3 +8,5 @@ venv/
 out/
 *.zip
 .DS_Store
+results/cache/
+tasks/sample20/

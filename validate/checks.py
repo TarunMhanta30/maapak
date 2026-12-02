@@ -1,20 +1,22 @@
-"""Every automatic check a task must pass before it can be used. An invalid task is dropped and its
-reasons are logged; it is never counted as a model failure.
+"""Every automatic check a task must pass before it can be used. An invalid task is dropped and its reasons
+are logged; it is never counted as a model failure.
 
-  schema                 required fields and types in the task record and the data JSON
-  data_first             the data JSON is unchanged since generation, and re-rendering it gives the
-                         stored PNG byte for byte (the image is a pure function of the data)
-  independent_answer     a separately written solver recomputes the answer from the data JSON
-  unique_answer          the question has exactly one correct answer
-  pixel_solver           a computer-vision tracer recovers the answer from the PNG alone
-  render_matches_data    an independent rasteriser confirms every cord is drawn where the data says,
-                         in its colour, with both plugs visible
-  fair_geometry          clean crossings (>= 30 deg, cords straight there), no merges, no hidden plugs or
-                         labels, no kinks or loops
-  legible_at_model_size  OCR reads every label the answer depends on at the size a model sees
+  schema                 required fields and types in the task record and the data JSON; a number answer
+                         has tolerance_abs and the question states it
+  data_first             the data JSON is unchanged since generation, and re-rendering it gives the stored
+                         PNG pixel for pixel (the image is a pure function of the data)
+  independent_answer     a separately written solver re-reads the dial from the data (printed numbers and
+                         pointer angles) and must get the same answer
+  unique_answer          exactly one pointer and one scale match the question; on a panel exactly one
+                         boiler is over its maximum, every gauge at least two small ticks from its limit
+  reader_agrees          MAAPAK's camera-image reader recovers the answer from the PNG alone (added in
+                         Step 2; until then this check is reported as not run)
+  render_matches_data    each pointer is found in the clean render within 1 degree of the data
+  fair_geometry          tilt, framing, glare, covered numbers, tick spacing at model size, pointer gaps
+  legible_at_model_size  Tesseract reads every text the answer depends on at 768 px short side
   answer_not_in_question the answer is not written in the question
-  shortcut_resistant     no non-tracing shortcut (straight across, the panel's own number, counting every
-                         cord) gives the answer
+  shortcut_resistant     no trap (other scale, other pointer, counting from zero, nearest printed number,
+                         scale midpoint, most-deflected needle) lands inside the answer's tolerance
 """
 from __future__ import annotations
 
@@ -27,18 +29,18 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from gen.families.rack import render as R
+from gen.families.gauge import render as R
 
-from . import fairness, ocr, render_check, solvers
-from .pixel_tracer import PixelTracer, start_ports_for
+from . import fairness, ocr, render_check, solver
 
 TASK_FIELDS = {"task_id": str, "image": str, "question": str, "answer_type": str, "seed": int,
                "generator_version": str, "data": str, "data_sha256": str, "image_sha256": str,
                "question_type": str}
 ANSWER_TYPES = ("number", "integer", "label", "multiple_choice", "sequence")
-CHECK_ORDER = ("schema", "data_first", "independent_answer", "unique_answer", "pixel_solver",
+CHECK_ORDER = ("schema", "data_first", "independent_answer", "unique_answer", "reader_agrees",
                "render_matches_data", "fair_geometry", "legible_at_model_size", "answer_not_in_question",
                "shortcut_resistant")
+PENDING = ("reader_agrees",)  # implemented in Step 2
 
 
 def sha256(b: bytes) -> str:
@@ -50,113 +52,159 @@ def pixels_sha256(png: bytes) -> str:
     return sha256(arr.tobytes())
 
 
-def _schema(rec, data):
+def _schema(rec: dict, data: dict) -> dict:
     probs = []
     for k, typ in TASK_FIELDS.items():
         if not isinstance(rec.get(k), typ):
             probs.append(f"task field {k} missing or not {typ.__name__}")
-    if rec.get("answer_type") not in ANSWER_TYPES:
+    at, a = rec.get("answer_type"), rec.get("answer")
+    if at not in ANSWER_TYPES:
         probs.append("answer_type not allowed")
-    a = rec.get("answer")
-    if rec.get("answer_type") == "integer" and not (isinstance(a, int) and not isinstance(a, bool)):
-        probs.append("integer answer is not an integer")
-    if rec.get("answer_type") == "label" and not isinstance(a, str):
+    if at == "number":
+        if not isinstance(a, (int, float)) or isinstance(a, bool):
+            probs.append("number answer is not a number")
+        tol = rec.get("tolerance_abs")
+        if not isinstance(tol, (int, float)) or tol <= 0:
+            probs.append("number answer without a positive tolerance_abs")
+        elif f"±{tol:g}" not in rec.get("question", "") and f"±{R_fmt(tol)}" not in rec.get("question", ""):
+            probs.append("the question does not state the tolerance")
+    if at == "label" and not isinstance(a, str):
         probs.append("label answer is not a string")
     for k in ("family", "template", "difficulty", "seed", "style", "generator_version", "scene", "question",
-              "traps", "references"):
+              "traps", "references", "asked"):
         if k not in data:
             probs.append(f"data JSON has no {k}")
-    if data.get("question", {}).get("answer") != a:
+    dq = data.get("question", {})
+    if dq.get("answer") != a:
         probs.append("answer differs between the task record and the data JSON")
-    if data.get("question", {}).get("text") != rec.get("question"):
+    if dq.get("text") != rec.get("question"):
         probs.append("question differs between the task record and the data JSON")
-    if len(data.get("references", [])) < 1:
+    if dq.get("tolerance_abs") != rec.get("tolerance_abs"):
+        probs.append("tolerance differs between the task record and the data JSON")
+    if not data.get("references"):
         probs.append("no real-world reference cited")
     return {"pass": not probs, "problems": probs}
 
 
-def _data_first(rec, data_bytes, png_bytes):
+def R_fmt(v: float) -> str:
+    from gen.families.gauge.scale import fmt
+    return fmt(v)
+
+
+def _data_first(rec: dict, data_bytes: bytes, png: bytes) -> dict:
     probs = []
     if sha256(data_bytes) != rec["data_sha256"]:
         probs.append("data JSON changed since generation")
     data = json.loads(data_bytes)
-    again = R.render(data["scene"], data["style"])
-    same_bytes = again == png_bytes
-    same_pixels = same_bytes or pixels_sha256(again) == pixels_sha256(png_bytes)
+    again = R.render(data["scene"])
+    same_bytes = again == png
+    same_pixels = same_bytes or pixels_sha256(again) == pixels_sha256(png)
     if not same_pixels:
         probs.append("re-rendering the data JSON does not reproduce the image")
-    if sha256(png_bytes) != rec["image_sha256"]:
+    if sha256(png) != rec["image_sha256"]:
         probs.append("image changed since generation")
     return {"pass": not probs, "problems": probs, "same_bytes": same_bytes, "same_pixels": same_pixels}
 
 
-def _independent(rec, data):
+def _independent(rec: dict, data: dict) -> dict:
     try:
-        got = solvers.answer_from_links(data, solvers.links_from_data(data))
-    except solvers.Unsolvable as e:
+        got = solver.solve(data)
+    except solver.Unsolvable as e:
         return {"pass": False, "problems": [f"solver: {e}"]}
-    ok = got == rec["answer"]
-    return {"pass": ok, "solver_answer": got, "problems": [] if ok else [f"solver says {got!r}"]}
+    ok = solver.same(got, rec["answer"])
+    return {"pass": ok, "solver_answer": got if isinstance(got, str) else round(float(got), 6),
+            "problems": [] if ok else [f"solver reads {got!r}, the answer key says {rec['answer']!r}"]}
 
 
-def _pixel(rec, data, rgb):
-    tr = PixelTracer(rgb, data)
-    starts = start_ports_for(data, tr)
-    links, failed = tr.links_from(starts)
-    out = {"traced": len(links), "abstained": failed, "occupied_from_pixels": len(tr.occupied)}
-    truth_occ = {k for c in data["scene"]["cables"] for k in (c["a"], c["b"])}
-    relevant = {k for k in truth_occ if k.split(":")[0] in {s.split(":")[0] for s in starts}}
-    seen_rel = {k for k in tr.occupied if k.split(":")[0] in {s.split(":")[0] for s in starts}}
-    if relevant != seen_rel:
-        out["problems"] = ["plugs seen in the picture differ from the data: "
-                           + ", ".join(sorted(relevant ^ seen_rel)[:5])]
-        out["pass"] = False
-        return out
-    if failed:
-        out["problems"] = [f"tracer could not follow {len(failed)} cord(s) (task rejected, conservative)"]
-        out["pass"] = False
-        return out
-    try:
-        got = solvers.answer_from_links(data, links)
-    except solvers.Unsolvable as e:
-        out.update({"pass": False, "problems": [f"pixel links unsolvable: {e}"]})
-        return out
-    out["pixel_answer"] = got
-    out["pass"] = got == rec["answer"]
-    out["problems"] = [] if out["pass"] else [f"pixel solver says {got!r}"]
-    return out
+def _unique(data: dict) -> dict:
+    sc, q = data["scene"], data["question"]
+    probs = []
+    if data["template"] == "safety_panel":
+        over, close = [], []
+        for g in sc["gauges"]:
+            ring = g["rings"][0]
+            m = ring["minor"]
+            plate = next((p for p in sc["plates"] if p["lines"][0]["text"] == g["tag"]), None)
+            if plate is None:
+                probs.append(f"no plate for {g['tag']}")
+                continue
+            limit = float(re.match(r"MAX\s+(-?[\d.]+)", plate["lines"][1]["text"]).group(1))
+            mains = [n for n in g["needles"] if n["kind"] == "main"]
+            if not mains:
+                continue
+            v = solver.ring_reading(ring, mains[0]["angle"])
+            if v > limit:
+                over.append(g["tag"])
+            if abs(v - limit) < 2 * m - 1e-9:
+                close.append(g["tag"])
+        if len(over) != 1:
+            probs.append(f"{len(over)} boilers are over their maximum (need exactly 1)")
+        if close:
+            probs.append("within two small ticks of the limit: " + ", ".join(close))
+        tags = [g["tag"] for g in sc["gauges"]]
+        if len(set(tags)) != len(tags):
+            probs.append("two gauges share a tag")
+        for g in sc["gauges"]:
+            kinds = [n["kind"] for n in g["needles"]]
+            if kinds.count("main") != 1:
+                probs.append(f"{g['tag']} has {kinds.count('main')} main pointers")
+    else:
+        g = sc["gauges"][0]
+        rings = [r for r in g["rings"] if r["unit"] == q["unit"]]
+        if len(rings) != 1:
+            probs.append(f"{len(rings)} scales are in {q['unit']}")
+        kinds = [n["kind"] for n in g["needles"]]
+        for k in set(kinds):
+            if kinds.count(k) != 1:
+                probs.append(f"{kinds.count(k)} {k} pointers on one dial")
+        if len(g["needles"]) > 1:
+            a = [n["angle"] for n in g["needles"]]
+            if abs((a[0] - a[1] + 180) % 360 - 180) < fairness.MIN_POINTER_GAP:
+                probs.append("the two pointers are too close to tell apart")
+    return {"pass": not probs, "problems": probs}
 
 
-def _not_in_question(rec):
+def _not_in_question(rec: dict) -> dict:
     a = rec["answer"]
-    toks = re.findall(r"[A-Za-z0-9\-]+", rec["question"])
-    hit = str(a) in toks
-    return {"pass": not hit, "problems": [f"answer {a!r} appears in the question"] if hit else []}
+    q = rec["question"]
+    if isinstance(a, str):
+        hit = a.lower() in re.findall(r"[a-z0-9\-]+", q.lower())
+    else:
+        nums = [float(x) for x in re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?", q.replace("±", " "))]
+        tol = rec.get("tolerance_abs") or 0
+        hit = any(abs(n - a) <= max(tol / 10, 1e-9) for n in nums)
+    return {"pass": not hit, "problems": [f"the answer {a!r} is written in the question"] if hit else []}
 
 
-def _shortcuts(rec, data):
-    preds = solvers.shortcut_predictions(data)
-    hits = {k: v for k, v in preds.items() if v == rec["answer"]}
-    return {"pass": not hits, "predictions": preds,
-            "problems": [f"shortcut {k} gives the answer" for k in hits]}
+def _shortcuts(rec: dict, data: dict) -> dict:
+    a = rec["answer"]
+    hits = []
+    for t in data.get("traps", []):
+        if isinstance(a, str):
+            if str(t["answer"]).lower() == a.lower():
+                hits.append(t["kind"])
+        elif abs(float(t["answer"]) - a) <= rec["tolerance_abs"] + 1e-9:
+            hits.append(t["kind"])
+    return {"pass": not hits, "traps": {t["kind"]: t["answer"] for t in data.get("traps", [])},
+            "problems": [f"the trap {k} lands inside the answer's tolerance" for k in hits]}
 
 
-def run_checks(rec: dict, task_dir: Path) -> dict:
+def run_checks(rec: dict, task_dir: Path, reader=None) -> dict:
     """Run every check; returns {name: result}. Each result has pass and problems."""
-    data_path = task_dir / rec["data"]
-    img_path = task_dir / rec["image"]
-    data_bytes = data_path.read_bytes()
-    png = img_path.read_bytes()
+    data_bytes = (task_dir / rec["data"]).read_bytes()
+    png = (task_dir / rec["image"]).read_bytes()
     data = json.loads(data_bytes)
     rgb = np.asarray(Image.open(io.BytesIO(png)).convert("RGB"))
     res = {}
     res["schema"] = _schema(rec, data)
     res["data_first"] = _data_first(rec, data_bytes, png)
     res["independent_answer"] = _independent(rec, data)
-    u_ok, u_why = solvers.uniqueness(data)
-    res["unique_answer"] = {"pass": u_ok, "detail": u_why, "problems": [] if u_ok else [u_why]}
-    res["pixel_solver"] = _pixel(rec, data, rgb)
-    res["render_matches_data"] = render_check.check_render(data, rgb)
+    res["unique_answer"] = _unique(data)
+    if reader is None:
+        res["reader_agrees"] = {"pass": None, "problems": [], "note": "the MAAPAK reader is added in Step 2"}
+    else:
+        res["reader_agrees"] = reader(rec, data, rgb)
+    res["render_matches_data"] = render_check.check_render(data, R.render_array(data["scene"], effects=False))
     res["fair_geometry"] = fairness.check_geometry(data)
     res["legible_at_model_size"] = ocr.check_legibility(data, rgb)
     res["answer_not_in_question"] = _not_in_question(rec)
@@ -165,4 +213,5 @@ def run_checks(rec: dict, task_dir: Path) -> dict:
 
 
 def summary(results: dict) -> dict:
-    return {k: bool(v["pass"]) for k, v in results.items()}
+    """{check: True/False}, leaving out checks that were not run."""
+    return {k: bool(v["pass"]) for k, v in results.items() if v.get("pass") is not None}

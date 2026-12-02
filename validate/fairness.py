@@ -1,126 +1,108 @@
-"""Geometric fairness, re-checked from the data JSON with code independent of the router.
+"""Fair geometry: the picture must give a careful person what they need to answer.
 
-A task is fair to a careful human when every cord can be followed by eye:
-  min_crossing_angle   wherever two cords come within CLOSE px, their directions differ by >= MIN_ANGLE
-  straight_crossings   both cords are nearly straight (radius >= STRAIGHT_R) within WINDOW px of a crossing
-  plugs_clear          no cord passes within PLUG_CLEAR px of another cord's plug or boot
-  labels_clear         no cord covers a printed port number, device label, zone tag or the info card
-  no_loops / min_bend  no cord crosses itself and none bends tighter than MIN_RADIUS (a real cord cannot kink)
+  - the camera tilt is at most 40 degrees, and the stored homography matches the stored camera
+  - every dial and plate is fully inside the picture
+  - no printed texts overlap; none run off the dial or sit under the hub
+  - glare leaves the pointer that is asked about, the printed numbers around it, the unit and the plates clear
+  - on each side of the pointer, a printed number within two steps is not covered by any pointer
+  - the small ticks next to the pointer are at least 4.5 px apart at model size (768 px short side)
+  - two pointers on one dial are at least 10 degrees apart, and no pointer rests on an end stop
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
-from scipy.spatial import cKDTree
 
-from gen.families.rack.layout import BOOT_LEN, EXIT
-from gen.geometry import angle_between, find_crossings, sample_path, tangents
+from gen.families.gauge import camera as C
+from gen.families.gauge import dial as D
+from gen.families.gauge.render import glare_alpha, text_size
+from gen.families.gauge.templates import model_scale
 
-SPACING = 2.0
-CLOSE = 17.0
-MIN_ANGLE = 30.0
-STRAIGHT_R = 80.0
-WINDOW = 20.0
-PLUG_CLEAR = 19.0
-MIN_RADIUS = 30.0
-CABLE_W = 9.0
+GLARE_MAX = 0.3
+MIN_TICK_PX = 4.5
+MIN_POINTER_GAP = 10.0
 
 
-def _curvature(tan):
-    ang = np.unwrap(np.arctan2(tan[:, 1], tan[:, 0]))
-    k = np.abs(np.diff(ang)) / SPACING
-    return np.concatenate([k, k[-1:]]) if len(k) else np.zeros(len(tan))
+def _needle_halfwidth_deg(r: float) -> float:
+    return math.degrees(math.atan(0.05 / max(r, 0.1)))
+
+
+def covered(lab: dict, g: dict) -> bool:
+    """Is a printed number hidden under one of the dial's pointers?"""
+    c = np.asarray(g["center"])
+    v = np.asarray(lab["center"]) - c
+    r = float(np.hypot(*v)) / g["R"]
+    w, h = text_size(lab["text"], lab["font"], lab["h"])
+    half = math.degrees(math.atan2(max(w, h) / 2 / g["R"], r))
+    a_lab = math.degrees(math.atan2(v[1], v[0]))
+    for nd in g["needles"]:
+        if r > nd["tip"]:
+            continue
+        d = (a_lab - nd["angle"] + 180) % 360 - 180
+        if abs(d) < half + _needle_halfwidth_deg(r):
+            return True
+    return False
+
+
+def readable_numbers(g: dict, ring: dict, value: float) -> tuple[list[dict], list[dict]]:
+    """Visible printed numbers within two steps below and above a value."""
+    labs = [l for l in ring["labels"] if not covered(l, g)]
+    below = [l for l in labs if value - 2 * ring["step"] - 1e-9 <= l["value"] <= value]
+    above = [l for l in labs if value < l["value"] <= value + 2 * ring["step"] + 1e-9]
+    return below, above
 
 
 def check_geometry(data: dict) -> dict:
-    scene = data["scene"]
-    ports = {f"{p['device']}:{p['name']}": p for d in scene["devices"] for p in d["ports"]}
-    cables = scene["cables"]
-    polys = {c["id"]: sample_path(c["ctrl"], SPACING) for c in cables}
-    tans = {k: tangents(v) for k, v in polys.items()}
-    curv = {k: _curvature(t) for k, t in tans.items()}
-    core = {}
-    for c in cables:
-        n = len(polys[c["id"]])
-        s = np.arange(n) * SPACING
-        core[c["id"]] = (s > BOOT_LEN + 6) & (s < s[-1] - BOOT_LEN - 6)
-    out = {"min_close_angle": 90.0, "crossings": 0, "max_bend_at_crossing": 0.0, "min_radius": 1e9,
-           "plug_clearance": 1e9, "label_hits": 0, "self_loops": 0, "problems": []}
-
-    # bends and loops
-    for cid, p in polys.items():
-        k = curv[cid]
-        r = 1.0 / max(float(k.max()), 1e-9)
-        out["min_radius"] = min(out["min_radius"], r)
-        tree = cKDTree(p)
-        sep = int(6 * CABLE_W / SPACING)
-        if any(abs(i - j) > sep for i, j in tree.query_pairs(CLOSE)):
-            out["self_loops"] += 1
-            out["problems"].append(f"{cid} loops over itself")
-    if out["min_radius"] < MIN_RADIUS:
-        out["problems"].append(f"a cord bends with radius {out['min_radius']:.0f} px (< {MIN_RADIUS:.0f})")
-
-    # pairs: close approaches, crossings, straightness at crossings
-    ids = list(polys)
-    for i, a in enumerate(ids):
-        ta = cKDTree(polys[a])
-        for b in ids[i + 1:]:
-            pb, tb = polys[b], tans[b]
-            near = ta.query_ball_point(pb, r=CLOSE)
-            for j, hits in enumerate(near):
-                if not hits:
-                    continue
-                ang = float(angle_between(tb[j][None], tans[a][hits]).min())
-                out["min_close_angle"] = min(out["min_close_angle"], ang)
-            for cr in find_crossings(polys[a], pb):
-                out["crossings"] += 1
-                w = int(WINDOW / SPACING)
-                ka = float(curv[a][max(0, cr.i - w): cr.i + w + 1].max())
-                kb = float(curv[b][max(0, cr.j - w): cr.j + w + 1].max())
-                out["max_bend_at_crossing"] = max(out["max_bend_at_crossing"], ka, kb)
-    if out["min_close_angle"] < MIN_ANGLE:
-        out["problems"].append(f"two cords meet at {out['min_close_angle']:.1f} deg (< {MIN_ANGLE:.0f})")
-    if out["max_bend_at_crossing"] > 1.0 / STRAIGHT_R:
-        out["problems"].append("a cord bends at a crossing (radius "
-                               f"{1 / out['max_bend_at_crossing']:.0f} px < {STRAIGHT_R:.0f})")
-
-    # plugs and boots of every cord stay clear of all other cords
-    for c in cables:
-        for key in (c["a"], c["b"]):
-            p = ports[key]
-            pa = np.array([p["x"], p["y"]])
-            pb_ = pa + np.array(EXIT[p["exit"]]) * BOOT_LEN
-            ab = pb_ - pa
-            for o in cables:
-                if o["id"] == c["id"]:
-                    continue
-                q = polys[o["id"]][core[o["id"]]]
-                if not len(q):
-                    continue
-                t = np.clip(((q - pa) @ ab) / float(ab @ ab), 0.0, 1.0)
-                d = float(np.linalg.norm(q - (pa + t[:, None] * ab), axis=1).min())
-                out["plug_clearance"] = min(out["plug_clearance"], d)
-    if out["plug_clearance"] < PLUG_CLEAR:
-        out["problems"].append(f"a cord passes {out['plug_clearance']:.1f} px from another plug")
-
-    # printed text and cards
-    boxes = [tuple(p["label_box"]) for d in scene["devices"] for p in d["ports"]]
-    for d in scene["devices"]:
-        for k in ("name_box", "zone_box"):
-            if d["meta"].get(k):
-                boxes.append(tuple(d["meta"][k]))
-    boxes.append((1268.0, 70.0, 1584.0, 1070.0))
-    for cid, p in polys.items():
-        q = p[core[cid]]
-        for (x0, y0, x1, y1) in boxes:
-            pad = CABLE_W / 2
-            if ((q[:, 0] > x0 - pad) & (q[:, 0] < x1 + pad) & (q[:, 1] > y0 - pad) & (q[:, 1] < y1 + pad)).any():
-                out["label_hits"] += 1
-    if out["label_hits"]:
-        out["problems"].append(f"{out['label_hits']} printed label(s) covered by a cord")
-
-    out["min_close_angle"] = round(out["min_close_angle"], 1)
-    out["min_radius"] = round(out["min_radius"], 1)
-    out["plug_clearance"] = round(out["plug_clearance"], 1)
-    out["max_bend_at_crossing"] = round(out["max_bend_at_crossing"], 4)
-    out["pass"] = not out["problems"]
-    return out
+    sc = data["scene"]
+    cam = sc["camera"]
+    W, Hh = sc["canvas"]
+    probs = []
+    tilt = C.tilt_deg(cam["pitch"], cam["yaw"])
+    if tilt > D.MAX_TILT + 1e-6:
+        probs.append(f"camera tilt {tilt:.1f} deg is over {D.MAX_TILT:.0f}")
+    content = D.content_points(sc)
+    H2 = C.homography(cam, content, W, Hh)
+    if np.max(np.abs(np.array(H2) - np.array(sc["H"]))) > 1e-6 * max(1.0, np.max(np.abs(sc["H"]))):
+        probs.append("stored homography does not match the stored camera")
+    px = C.project(sc["H"], content)
+    m = 0.01 * min(W, Hh)
+    if px[:, 0].min() < m or px[:, 1].min() < m or px[:, 0].max() > W - m or px[:, 1].max() > Hh - m:
+        probs.append("a dial or plate is cut off by the picture edge")
+    for g in sc["gauges"]:
+        probs += [f"{g['id']}: {p}" for p in D.layout_problems(g)]
+    prot = D.protected_points(sc, data["asked"])
+    if prot:
+        a = glare_alpha(sc, [p["pt"] for p in prot])
+        for p, al in zip(prot, a):
+            if al >= GLARE_MAX:
+                probs.append(f"glare {al:.2f} over {p['what']}")
+    ms = model_scale(sc["canvas"])
+    for q in data["asked"]:
+        g = sc["gauges"][q["gauge"]]
+        ring = g["rings"][q["ring"]]
+        nd = next(n for n in g["needles"] if n["kind"] == q["needle"])
+        val = ring["a"] * nd["value"] + ring["b"]
+        below, above = readable_numbers(g, ring, val)
+        if not below or not above:
+            probs.append(f"{g['id']}: no visible printed number on {'both sides' if not below and not above else ('the low side' if not below else 'the high side')} of the {nd['kind']} pointer")
+        frac = (nd["value"] - g["pmin"]) / (g["pmax"] - g["pmin"])
+        if not 0.02 <= frac <= 0.98:
+            probs.append(f"{g['id']}: {nd['kind']} pointer rests at an end of the scale")
+        c, R = np.asarray(g["center"]), g["R"]
+        r_t = ring["tick_geom"]["r_out"] - ring["tick_geom"]["len"]["minor"] / 2
+        step_deg = g["sweep"]["sweep_deg"] * ring["minor"] / abs(ring["a"] * (g["pmax"] - g["pmin"]))
+        a0, a1 = math.radians(nd["angle"]), math.radians(nd["angle"] - step_deg)
+        pts = [c + r_t * R * np.array([math.cos(a0), math.sin(a0)]),
+               c + r_t * R * np.array([math.cos(a1), math.sin(a1)])]
+        q2 = C.project(sc["H"], pts)
+        d = float(np.linalg.norm(q2[1] - q2[0])) * ms
+        if d < MIN_TICK_PX:
+            probs.append(f"{g['id']}: ticks next to the pointer are {d:.1f} px apart at model size")
+    for g in sc["gauges"]:
+        if len(g["needles"]) > 1:
+            angs = [n["angle"] for n in g["needles"]]
+            gap = abs((angs[0] - angs[1] + 180) % 360 - 180)
+            if gap < MIN_POINTER_GAP:
+                probs.append(f"{g['id']}: pointers only {gap:.1f} deg apart")
+    return {"pass": not probs, "problems": probs, "tilt_deg": round(tilt, 3)}

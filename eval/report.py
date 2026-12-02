@@ -7,24 +7,19 @@ import math
 from collections import Counter, defaultdict
 from pathlib import Path
 
-TEMPLATE_NAMES = {
-    "trace_port": "follow one cord to its far port",
-    "trace_vlan": "follow one cord, then read the port map",
-    "count_vlan": "follow every cord from a panel and count one VLAN",
-    "ot_breach": "find the OT-switch cord that reaches an IT device",
-    "spof": "find the server a switch failure isolates",
-}
+from gen.families.gauge.templates import TEMPLATE_INFO as TEMPLATE_NAMES
+
 MODE_NAMES = {
-    "wrong_turn": "left the cord at a crossing and followed the crossing cord",
-    "same_colour_nearby": "picked a nearby port with a cord of the same colour",
-    "straight_across": "picked the port straight across from the start (no tracing)",
-    "adjacent_port": "landed one port off (misread the end)",
-    "echo_start": "repeated the start port's number",
-    "lookup_panel_number": "looked up the panel's own number instead of tracing",
-    "count_all_cords": "counted every cord, ignoring the VLAN",
-    "off_by_one": "count off by one",
-    "other_ot_port": "named another OT-switch port",
-    "other_server": "named another server",
+    "nearest_number": "gave the nearest printed number instead of reading between the numbers",
+    "scale_midpoint": "gave the middle of the scale (a guess)",
+    "one_number_low": "read one printed number too low",
+    "one_number_high": "read one printed number too high",
+    "other_scale": "read the other scale (wrong unit ring)",
+    "other_pointer": "read the other pointer (current needle vs red peak pointer)",
+    "counted_from_zero": "counted from zero although the scale starts elsewhere",
+    "dropped_minus_sign": "dropped the minus sign of a vacuum reading",
+    "most_deflected_needle": "picked the needle turned furthest, ignoring each gauge's own range",
+    "closest_safe_boiler": "picked the boiler closest to its limit that is still under it",
     "no_answer": "no ANSWER line in the reply",
     "other": "wrong answer not matching a known failure mode",
 }
@@ -100,7 +95,7 @@ def markdown(s: dict, title: str = "Results") -> str:
         p = s["per_model"][m]
         L.append(f"| `{m}` | {p['correct']}/{p['n']} | {p['accuracy']:.0%} | {p['ci95'][0]:.0%}–{p['ci95'][1]:.0%} | "
                  f"{p['cost_usd']:.4f} | {p['incomplete']} |")
-    L += ["", "| Template (reasoning required) | " + " | ".join(short(m) for m in models) + " |",
+    L += ["", "| Question type | " + " | ".join(short(m) for m in models) + " |",
           "|---|" + "---|" * len(models)]
     for t, d in s["per_template"].items():
         L.append(f"| `{t}` ({TEMPLATE_NAMES.get(t, t)}) | " + " | ".join(

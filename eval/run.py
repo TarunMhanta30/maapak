@@ -20,7 +20,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from gen.families.rack.templates import GENERATOR_VERSION
+from gen.families.gauge.templates import GENERATOR_VERSION
 
 from .client import DEFAULT_MODELS, ENDPOINT, SETTINGS, CallFailed, OpenRouter, reply_text
 from .prompt import PROMPT_TEMPLATE, build_prompt, extract, norm_label, score
@@ -40,7 +40,7 @@ def _mock_reply(model: str, task: dict) -> dict:
         h = int(hashlib.sha256((model + task["task_id"]).encode()).hexdigest(), 16)
         traps = task.get("traps") or []
         pick = (traps[h % len(traps)]["answer"] if traps and h % 3 else ans)
-    text = f"(mock reply) I followed the cord as described.\nANSWER: {pick}"
+    text = f"(mock reply) I read the dial.\nANSWER: {pick}"
     return {"request": {"model": model}, "response": {"choices": [{"message": {"content": text},
                                                                    "finish_reason": "stop"}],
                                                       "usage": {"cost": 0.0}}, "latency_s": 0.0, "attempts": 1}
@@ -52,10 +52,15 @@ def trap_kinds(task: dict, parsed: str) -> list[str]:
     out = []
     for t in task.get("traps", []):
         a = t["answer"]
-        same = (norm_label(parsed) == norm_label(a)) if task["answer_type"] == "label" else (str(parsed) == str(a))
+        if task["answer_type"] == "label":
+            same = norm_label(parsed) == norm_label(a)
+        else:
+            try:
+                same = abs(float(parsed) - float(a)) <= float(task.get("tolerance_abs") or 0) + 1e-9
+            except ValueError:
+                same = False
         if same:
-            k = t["kind"] + (f"@{t['crossing']}" if "crossing" in t else "")
-            out.append(k)
+            out.append(t["kind"])
     return out or ["other"]
 
 
@@ -96,7 +101,7 @@ def evaluate(tasks: list[dict], task_dir: Path, out: Path, models=DEFAULT_MODELS
             (raw_dir / f"{task['task_id']}.json").write_text(json.dumps(resp, indent=1), encoding="utf-8")
             length = finish == "length"
             parsed = extract(text, task["answer_type"])
-            corr = "" if length else score(parsed, task["answer"], task["answer_type"])
+            corr = "" if length else score(parsed, task)
             row = {"model": model, "task_id": task["task_id"], "status": "ok", "parsed": parsed,
                    "question_type": task["question_type"], "response": text, "ref_answer": task["answer"],
                    "correct": corr, "finish_reason": finish, "error": "length" if length else ""}
@@ -106,8 +111,9 @@ def evaluate(tasks: list[dict], task_dir: Path, out: Path, models=DEFAULT_MODELS
                                                  "correct", "finish_reason", "error")},
                          "difficulty": task["difficulty"], "style": task["style"],
                          "failure_mode": "|".join(kinds),
-                         "crossings_on_path": task.get("stats", {}).get("crossings_on_path", ""),
-                         "cords_to_follow": task.get("stats", {}).get("cords_to_follow", 1),
+                         "tilt_deg": task.get("stats", {}).get("tilt_deg", ""),
+                         "glare_max": task.get("stats", {}).get("glare_max", ""),
+                         "blur": task.get("stats", {}).get("blur", ""),
                          "cost_usd": usage.get("cost", ""), "completion_tokens": usage.get("completion_tokens", ""),
                          "cached": bool(resp and resp.get("_cached"))})
     rows.sort(key=lambda r: (r["model"], r["task_id"]))
@@ -121,11 +127,12 @@ def evaluate(tasks: list[dict], task_dir: Path, out: Path, models=DEFAULT_MODELS
         w.writeheader()
         w.writerows(analysis)
     cfg = {"models": list(models), "endpoint": ENDPOINT, **settings, "blind": blind,
-           "prompt_template": PROMPT_TEMPLATE, "image_format": "PNG, base64 data URL, 1600x1152",
+           "prompt_template": PROMPT_TEMPLATE, "image_format": "PNG, base64 data URL, 1024x1024 (single gauge) or 1800x900 (panel)",
            "task_folder": str(task_dir), "n_tasks": len(tasks), "generator_version": GENERATOR_VERSION,
            "date_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M"),
-           "scoring": "integer: exact match; label: case-insensitive match ignoring spaces and punctuation "
-                      "except hyphens; the answer is taken from the reply's last 'ANSWER:' line",
+           "scoring": "number: correct when within the task's tolerance_abs (stated in the question); label: "
+                      "case-insensitive match ignoring spaces and punctuation except hyphens; the answer is taken "
+                      "from the reply's last 'ANSWER:' line",
            "repeats": "one reply per (model, task); no retries of completed replies, no best-of-n"}
     (out / "run_config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     (out / "retries.json").write_text(json.dumps(client.retry_log, indent=1), encoding="utf-8")
