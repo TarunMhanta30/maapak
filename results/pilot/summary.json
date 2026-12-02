@@ -1,0 +1,439 @@
+{
+  "models": [
+    "nvidia/nemotron-3.5-super-vl:free",
+    "google/gemma-4-26b-a4b-it:free"
+  ],
+  "n_tasks": 10,
+  "settings": {
+    "temperature": 0,
+    "max_tokens": 32000,
+    "reasoning": {
+      "effort": "high"
+    }
+  },
+  "max_tokens_by_model": {},
+  "blind": false,
+  "date_utc": "2026-12-02 10:21",
+  "per_model": {
+    "nvidia/nemotron-3.5-super-vl:free": {
+      "correct": 3,
+      "n": 10,
+      "accuracy": 0.3,
+      "ci95": [
+        0.108,
+        0.603
+      ],
+      "cost_usd": 0.0,
+      "incomplete": 0
+    },
+    "google/gemma-4-26b-a4b-it:free": {
+      "correct": 0,
+      "n": 10,
+      "accuracy": 0.0,
+      "ci95": [
+        0.0,
+        0.278
+      ],
+      "cost_usd": 0.0,
+      "incomplete": 10
+    }
+  },
+  "per_template": {
+    "dual_scale": {
+      "nvidia/nemotron-3.5-super-vl:free": [
+        0,
+        2
+      ],
+      "google/gemma-4-26b-a4b-it:free": [
+        0,
+        2
+      ],
+      "MAAPAK reader": [
+        2,
+        2
+      ]
+    },
+    "offset_scale": {
+      "nvidia/nemotron-3.5-super-vl:free": [
+        0,
+        2
+      ],
+      "google/gemma-4-26b-a4b-it:free": [
+        0,
+        2
+      ],
+      "MAAPAK reader": [
+        2,
+        2
+      ]
+    },
+    "peak_hold": {
+      "nvidia/nemotron-3.5-super-vl:free": [
+        0,
+        2
+      ],
+      "google/gemma-4-26b-a4b-it:free": [
+        0,
+        2
+      ],
+      "MAAPAK reader": [
+        2,
+        2
+      ]
+    },
+    "read_value": {
+      "nvidia/nemotron-3.5-super-vl:free": [
+        1,
+        2
+      ],
+      "google/gemma-4-26b-a4b-it:free": [
+        0,
+        2
+      ],
+      "MAAPAK reader": [
+        2,
+        2
+      ]
+    },
+    "safety_panel": {
+      "nvidia/nemotron-3.5-super-vl:free": [
+        2,
+        2
+      ],
+      "google/gemma-4-26b-a4b-it:free": [
+        0,
+        2
+      ],
+      "MAAPAK reader": [
+        1,
+        2
+      ]
+    }
+  },
+  "per_level": {
+    "1": {
+      "nvidia/nemotron-3.5-super-vl:free": [
+        1,
+        5
+      ],
+      "google/gemma-4-26b-a4b-it:free": [
+        0,
+        5
+      ],
+      "MAAPAK reader": [
+        5,
+        5
+      ]
+    },
+    "3": {
+      "nvidia/nemotron-3.5-super-vl:free": [
+        2,
+        5
+      ],
+      "google/gemma-4-26b-a4b-it:free": [
+        0,
+        5
+      ],
+      "MAAPAK reader": [
+        4,
+        5
+      ]
+    }
+  },
+  "failure_modes": {
+    "nvidia/nemotron-3.5-super-vl:free": {
+      "nearest_number": 5,
+      "other": 2
+    },
+    "google/gemma-4-26b-a4b-it:free": {
+      "api_error": 10
+    }
+  },
+  "unsafe_misses": {
+    "nvidia/nemotron-3.5-super-vl:free": [
+      0,
+      2
+    ],
+    "google/gemma-4-26b-a4b-it:free": [
+      0,
+      0
+    ],
+    "MAAPAK reader": [
+      0,
+      2
+    ]
+  },
+  "per_task": {
+    "gauge-dual_scale-d1-classic-s10601": {
+      "nvidia/nemotron-3.5-super-vl:free": {
+        "parsed": "150",
+        "correct": false,
+        "mode": "nearest_number",
+        "ref": "130.0",
+        "template": "dual_scale",
+        "difficulty": "1",
+        "style": "classic"
+      },
+      "google/gemma-4-26b-a4b-it:free": {
+        "parsed": "",
+        "correct": false,
+        "mode": "api_error",
+        "ref": "130.0",
+        "template": "dual_scale",
+        "difficulty": "1",
+        "style": "classic"
+      },
+      "MAAPAK reader": {
+        "parsed": "130.002",
+        "state": "correct",
+        "correct": true
+      }
+    },
+    "gauge-dual_scale-d3-modern-s10701": {
+      "nvidia/nemotron-3.5-super-vl:free": {
+        "parsed": "75",
+        "correct": false,
+        "mode": "other",
+        "ref": "57.5",
+        "template": "dual_scale",
+        "difficulty": "3",
+        "style": "modern"
+      },
+      "google/gemma-4-26b-a4b-it:free": {
+        "parsed": "",
+        "correct": false,
+        "mode": "api_error",
+        "ref": "57.5",
+        "template": "dual_scale",
+        "difficulty": "3",
+        "style": "modern"
+      },
+      "MAAPAK reader": {
+        "parsed": "57.512",
+        "state": "correct",
+        "correct": true
+      }
+    },
+    "gauge-offset_scale-d1-vintage-s30600": {
+      "nvidia/nemotron-3.5-super-vl:free": {
+        "parsed": "100",
+        "correct": false,
+        "mode": "nearest_number",
+        "ref": "92.5",
+        "template": "offset_scale",
+        "difficulty": "1",
+        "style": "vintage"
+      },
+      "google/gemma-4-26b-a4b-it:free": {
+        "parsed": "",
+        "correct": false,
+        "mode": "api_error",
+        "ref": "92.5",
+        "template": "offset_scale",
+        "difficulty": "1",
+        "style": "vintage"
+      },
+      "MAAPAK reader": {
+        "parsed": "92.504",
+        "state": "correct",
+        "correct": true
+      }
+    },
+    "gauge-offset_scale-d3-vintage-s30700": {
+      "nvidia/nemotron-3.5-super-vl:free": {
+        "parsed": "80",
+        "correct": false,
+        "mode": "nearest_number",
+        "ref": "83.75",
+        "template": "offset_scale",
+        "difficulty": "3",
+        "style": "vintage"
+      },
+      "google/gemma-4-26b-a4b-it:free": {
+        "parsed": "",
+        "correct": false,
+        "mode": "api_error",
+        "ref": "83.75",
+        "template": "offset_scale",
+        "difficulty": "3",
+        "style": "vintage"
+      },
+      "MAAPAK reader": {
+        "parsed": "83.753",
+        "state": "correct",
+        "correct": true
+      }
+    },
+    "gauge-peak_hold-d1-classic-s20601": {
+      "nvidia/nemotron-3.5-super-vl:free": {
+        "parsed": "3.8",
+        "correct": false,
+        "mode": "other",
+        "ref": "3.7",
+        "template": "peak_hold",
+        "difficulty": "1",
+        "style": "classic"
+      },
+      "google/gemma-4-26b-a4b-it:free": {
+        "parsed": "",
+        "correct": false,
+        "mode": "api_error",
+        "ref": "3.7",
+        "template": "peak_hold",
+        "difficulty": "1",
+        "style": "classic"
+      },
+      "MAAPAK reader": {
+        "parsed": "3.699",
+        "state": "correct",
+        "correct": true
+      }
+    },
+    "gauge-peak_hold-d3-modern-s20700": {
+      "nvidia/nemotron-3.5-super-vl:free": {
+        "parsed": "25",
+        "correct": false,
+        "mode": "nearest_number",
+        "ref": "26.0",
+        "template": "peak_hold",
+        "difficulty": "3",
+        "style": "modern"
+      },
+      "google/gemma-4-26b-a4b-it:free": {
+        "parsed": "",
+        "correct": false,
+        "mode": "api_error",
+        "ref": "26.0",
+        "template": "peak_hold",
+        "difficulty": "3",
+        "style": "modern"
+      },
+      "MAAPAK reader": {
+        "parsed": "26",
+        "state": "correct",
+        "correct": true
+      }
+    },
+    "gauge-read_value-d1-vintage-s00600": {
+      "nvidia/nemotron-3.5-super-vl:free": {
+        "parsed": "1",
+        "correct": false,
+        "mode": "nearest_number",
+        "ref": "1.15",
+        "template": "read_value",
+        "difficulty": "1",
+        "style": "vintage"
+      },
+      "google/gemma-4-26b-a4b-it:free": {
+        "parsed": "",
+        "correct": false,
+        "mode": "api_error",
+        "ref": "1.15",
+        "template": "read_value",
+        "difficulty": "1",
+        "style": "vintage"
+      },
+      "MAAPAK reader": {
+        "parsed": "1.151",
+        "state": "correct",
+        "correct": true
+      }
+    },
+    "gauge-read_value-d3-vintage-s00700": {
+      "nvidia/nemotron-3.5-super-vl:free": {
+        "parsed": "0.48",
+        "correct": true,
+        "mode": "",
+        "ref": "0.475",
+        "template": "read_value",
+        "difficulty": "3",
+        "style": "vintage"
+      },
+      "google/gemma-4-26b-a4b-it:free": {
+        "parsed": "",
+        "correct": false,
+        "mode": "api_error",
+        "ref": "0.475",
+        "template": "read_value",
+        "difficulty": "3",
+        "style": "vintage"
+      },
+      "MAAPAK reader": {
+        "parsed": "0.475",
+        "state": "correct",
+        "correct": true
+      }
+    },
+    "gauge-safety_panel-d1-modern-s40600": {
+      "nvidia/nemotron-3.5-super-vl:free": {
+        "parsed": "B-4",
+        "correct": true,
+        "mode": "",
+        "ref": "B-4",
+        "template": "safety_panel",
+        "difficulty": "1",
+        "style": "modern"
+      },
+      "google/gemma-4-26b-a4b-it:free": {
+        "parsed": "",
+        "correct": false,
+        "mode": "api_error",
+        "ref": "B-4",
+        "template": "safety_panel",
+        "difficulty": "1",
+        "style": "modern"
+      },
+      "MAAPAK reader": {
+        "parsed": "B-4",
+        "state": "correct",
+        "correct": true
+      }
+    },
+    "gauge-safety_panel-d3-modern-s40700": {
+      "nvidia/nemotron-3.5-super-vl:free": {
+        "parsed": "B-4",
+        "correct": true,
+        "mode": "",
+        "ref": "B-4",
+        "template": "safety_panel",
+        "difficulty": "3",
+        "style": "modern"
+      },
+      "google/gemma-4-26b-a4b-it:free": {
+        "parsed": "",
+        "correct": false,
+        "mode": "api_error",
+        "ref": "B-4",
+        "template": "safety_panel",
+        "difficulty": "3",
+        "style": "modern"
+      },
+      "MAAPAK reader": {
+        "parsed": "",
+        "state": "abstained",
+        "correct": false
+      }
+    }
+  },
+  "complete": false,
+  "reader": {
+    "correct": 9,
+    "n": 10,
+    "accuracy": 0.9,
+    "ci95": [
+      0.596,
+      0.982
+    ],
+    "wrong": 0,
+    "abstained": 1
+  },
+  "stumped_all_models": [
+    "gauge-dual_scale-d1-classic-s10601",
+    "gauge-dual_scale-d3-modern-s10701",
+    "gauge-offset_scale-d1-vintage-s30600",
+    "gauge-offset_scale-d3-vintage-s30700",
+    "gauge-peak_hold-d1-classic-s20601",
+    "gauge-peak_hold-d3-modern-s20700",
+    "gauge-read_value-d1-vintage-s00600"
+  ]
+}

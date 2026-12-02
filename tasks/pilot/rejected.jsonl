@@ -1,0 +1,3 @@
+{"template": "dual_scale", "seed": 10600, "difficulty": 1, "style": null, "problems": ["generator: layout: ring1:120 overlaps ring1:140; ring1:140 overlaps ring1:160"]}
+{"task_id": "gauge-dual_scale-d3-vintage-s10700", "template": "dual_scale", "seed": 10700, "difficulty": 3, "style": "vintage", "failed": ["fair_geometry"], "problems": ["fair_geometry: g0: no visible printed number on the high side of the main pointer"]}
+{"template": "peak_hold", "seed": 20600, "difficulty": 1, "style": null, "problems": ["generator: layout: ring0:60 overlaps text:VIRAJ INSTRUMENTS; ring0:100 overlaps ring0:120; ring0:140 overlaps text:VIRAJ INSTRUMENTS"]}

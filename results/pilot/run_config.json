@@ -1,0 +1,23 @@
+{
+  "models": [
+    "nvidia/nemotron-3.5-super-vl:free",
+    "google/gemma-4-26b-a4b-it:free"
+  ],
+  "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+  "temperature": 0,
+  "max_tokens": 32000,
+  "reasoning": {
+    "effort": "high"
+  },
+  "blind": false,
+  "max_tokens_by_model": {},
+  "rate_limits": "free models: requests started at least 3.2s apart; a busy provider is retried at most twice; a model is skipped after two failed calls in a row; missing replies are sent again on the next run (complete replies are cached, never re-asked)",
+  "prompt_template": "{question}\n\nHow to read the image:\n- Use only what you can see in the image.\n- Read the numbers printed on the dial's scale and count the small tick marks between them.\n- Give the value the question asks for, in the unit it asks for.\n\nWork it out carefully, then give your final answer on the last line, exactly in this form:\nANSWER: <{hint}>",
+  "image_format": "PNG, base64 data URL, 1024x1024 (single gauge) or 1800x900 (panel)",
+  "task_folder": "tasks/pilot",
+  "n_tasks": 10,
+  "generator_version": "maapak-gauge-1.0.0",
+  "date_utc": "2026-12-02 10:21",
+  "scoring": "number: correct when within the task's tolerance_abs (stated in the question); label: case-insensitive match ignoring spaces and punctuation except hyphens; the answer is taken from the reply's last 'ANSWER:' line",
+  "repeats": "one reply per (model, task); no retries of completed replies, no best-of-n"
+}

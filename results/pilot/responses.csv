@@ -1,0 +1,21 @@
+model,task_id,status,parsed,question_type,response,ref_answer,correct,finish_reason,error
+google/gemma-4-26b-a4b-it:free,gauge-dual_scale-d1-classic-s10601,api_error,,dual_scale,,130.0,,,api_error
+google/gemma-4-26b-a4b-it:free,gauge-dual_scale-d3-modern-s10701,api_error,,dual_scale,,57.5,,,api_error
+google/gemma-4-26b-a4b-it:free,gauge-offset_scale-d1-vintage-s30600,api_error,,offset_scale,,92.5,,,api_error
+google/gemma-4-26b-a4b-it:free,gauge-offset_scale-d3-vintage-s30700,api_error,,offset_scale,,83.75,,,api_error
+google/gemma-4-26b-a4b-it:free,gauge-peak_hold-d1-classic-s20601,api_error,,peak_hold,,3.7,,,api_error
+google/gemma-4-26b-a4b-it:free,gauge-peak_hold-d3-modern-s20700,api_error,,peak_hold,,26.0,,,api_error
+google/gemma-4-26b-a4b-it:free,gauge-read_value-d1-vintage-s00600,api_error,,read_value,,1.15,,,api_error
+google/gemma-4-26b-a4b-it:free,gauge-read_value-d3-vintage-s00700,api_error,,read_value,,0.475,,,api_error
+google/gemma-4-26b-a4b-it:free,gauge-safety_panel-d1-modern-s40600,api_error,,safety_panel,,B-4,,,api_error
+google/gemma-4-26b-a4b-it:free,gauge-safety_panel-d3-modern-s40700,api_error,,safety_panel,,B-4,,,api_error
+nvidia/nemotron-3.5-super-vl:free,gauge-dual_scale-d1-classic-s10601,ok,150,dual_scale,ANSWER: 150,130.0,0,stop,
+nvidia/nemotron-3.5-super-vl:free,gauge-dual_scale-d3-modern-s10701,ok,75,dual_scale,ANSWER: 75,57.5,0,stop,
+nvidia/nemotron-3.5-super-vl:free,gauge-offset_scale-d1-vintage-s30600,ok,100,offset_scale,ANSWER: 100,92.5,0,stop,
+nvidia/nemotron-3.5-super-vl:free,gauge-offset_scale-d3-vintage-s30700,ok,80,offset_scale,ANSWER: 80,83.75,0,stop,
+nvidia/nemotron-3.5-super-vl:free,gauge-peak_hold-d1-classic-s20601,ok,3.8,peak_hold,ANSWER: 3.8,3.7,0,stop,
+nvidia/nemotron-3.5-super-vl:free,gauge-peak_hold-d3-modern-s20700,ok,25,peak_hold,ANSWER: 25,26.0,0,stop,
+nvidia/nemotron-3.5-super-vl:free,gauge-read_value-d1-vintage-s00600,ok,1,read_value,ANSWER: 1,1.15,0,stop,
+nvidia/nemotron-3.5-super-vl:free,gauge-read_value-d3-vintage-s00700,ok,0.48,read_value,ANSWER: 0.48,0.475,1,stop,
+nvidia/nemotron-3.5-super-vl:free,gauge-safety_panel-d1-modern-s40600,ok,B-4,safety_panel,ANSWER: B-4,B-4,1,stop,
+nvidia/nemotron-3.5-super-vl:free,gauge-safety_panel-d3-modern-s40700,ok,B-4,safety_panel,ANSWER: B-4,B-4,1,stop,

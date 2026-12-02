@@ -8,9 +8,10 @@ PI-204 read?", "Which boiler is above its maximum?"), and proves the answer befo
 It then tests frontier vision models on those tasks, and (from Step 2) compares them with MAAPAK's own
 geometry-based reader.
 
-> Status: **Steps 1–2 of 5 are built: the gauge factory with its 10 checks, and the MAAPAK reader.** The
-> model evaluation (Step 3), the demo UI and deck (Step 4) and the video (Step 5) follow. Sections that need
-> those steps say so.
+> Status: **Steps 1–2 of 5 are built: the gauge factory with its 10 checks, and the MAAPAK reader. Step 3,
+> the model evaluation, is running** (free OpenRouter vision models are limited to 50 requests a day, so it
+> takes two days). The demo UI and deck (Step 4) and the video (Step 5) follow. Sections that need those steps
+> say so.
 
 ## Problem statement
 
@@ -119,7 +120,9 @@ is measured in Step 3.
 
 ## Pilot results
 
-To be filled in Step 3 (pilots on `configs/pool.json`, then generator changes and their effect).
+To be filled in Step 3: the pilot set (`configs/pilot.json`, every question type at level 1 and level 3, seeds
+that the reported set does not use) is run on free vision models before the reported set is evaluated. Its
+scores, and any generator change made because of them, go here.
 
 ## Key findings
 
@@ -131,22 +134,45 @@ To be filled in Step 3: every reported task is checked by a person against its i
 
 ## Run in Docker
 
+Only Docker is needed. Commands are written for PowerShell or bash (`${PWD}` is the repository folder). The
+OpenRouter key is read from the `OPENROUTER_API_KEY` environment variable and passed with `-e`; it is never
+written to a file.
+
 ```bash
 docker build -t maapak .
-# 20 sample gauges with every check, then a picture of them all
+
+# 1. Rebuild the 10 reported tasks from their seeds, prove they are identical, then run the models on them
+#    (and the MAAPAK reader, which needs no key). Choose the models with --models: any OpenRouter model IDs,
+#    comma-separated. Results go to out/rebuild/results.
+docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak reproduce --tasks tasks/final --models "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free"
+
+# 2. Build, check and evaluate one brand-new task. Choose the seed with --seed (any whole number), the question
+#    type with --template (read_value, dual_scale, peak_hold, offset_scale, safety_panel), the level with
+#    --difficulty (1, 2 or 3) and the models with --models. Output goes to out/fresh.
+docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak fresh --seed 7 --template dual_scale --difficulty 3 --models "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free"
+```
+
+Other commands:
+
+```bash
+# which free OpenRouter models take an image today (no key needed), and how many free requests the key has left
+docker run --rm maapak models
+docker run --rm -e OPENROUTER_API_KEY maapak quota
+# build a task set from a spec, re-check it, look at it, break it on purpose (every break must be caught)
 docker run --rm -v "${PWD}:/app" maapak generate --spec configs/sample20.json --out tasks/sample20
+docker run --rm -v "${PWD}:/app" maapak validate --tasks tasks/sample20
 docker run --rm -v "${PWD}:/app" maapak gallery --tasks tasks/sample20
-# break valid tasks on purpose: every break must be caught
 docker run --rm -v "${PWD}:/app" maapak mutate --tasks tasks/sample20
-# one brand-new task (choose the seed with --seed, the question type with --template, the level with --difficulty)
-docker run --rm -v "${PWD}:/app" maapak fresh --seed 7 --no-eval
+# run models (and the reader) on any task folder; a stopped run resumes where it stopped (replies are cached)
+docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak eval --tasks tasks/pilot --out results/pilot --models "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free"
 # the MAAPAK reader: score it on a task folder, or read any gauge photo (stage images go to out/read)
 docker run --rm -v "${PWD}:/app" maapak reader-eval --tasks tasks/sample20
 docker run --rm -v "${PWD}:/app" maapak read --image path/to/gauge.png --limit 8
 ```
 
-The commands that rebuild and evaluate the 10 reported tasks (`reproduce`, with `-e OPENROUTER_API_KEY` and
-`--models`) are added in Step 3.
+Free OpenRouter models allow 20 requests a minute and 50 a day per account (a failed attempt can count too).
+The client keeps requests 3.2 s apart, stops at once when the daily limit is reached, retries a busy provider
+at most twice, and caches every complete reply, so running the same command again sends only what is missing.
 
 ## Reused components
 
@@ -169,7 +195,8 @@ None in the generated tasks: every task is produced and checked by the pipeline.
 ## Limitations
 
 - Linear scales only (most pressure gauges); non-linear scales are out of scope.
-- The images are synthetic. Step 2 reports the reader on a few real photos separately and honestly.
+- The images are synthetic. Neither the models nor the MAAPAK reader have been measured on real plant photos
+  yet; `read` accepts any photo, but its accuracy on real photos is not claimed.
 - Images are byte-identical only when rendered inside the Docker image (fonts and libraries are pinned there).
 
 ## Team contributions

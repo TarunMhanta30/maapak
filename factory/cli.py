@@ -7,7 +7,9 @@
   read       read any gauge photo with the MAAPAK reader (optionally answer a question); saves stage images
   reader-eval  how often the MAAPAK reader is right, wrong or says CHECK MANUALLY on a task folder
   mutate     break valid tasks on purpose and show which checks catch each break
-  eval       run models on a task folder, write responses.csv, run_config.json, raw replies
+  models     list the free OpenRouter models that take an image (no key needed, no request spent)
+  quota      how many free-model requests this key has left today
+  eval       run models (and the MAAPAK reader) on a task folder, write responses.csv, run_config.json, raw replies
   reproduce  rebuild a task folder from its seeds, prove it is identical, then evaluate and score it
   fresh      build, check, evaluate and score one brand-new task end to end
   report     write summary.md / summary.json for a results folder
@@ -17,13 +19,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MODELS = "anthropic/claude-haiku-5.5,openai/gpt-6-luna"
+MODELS = "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free"   # free; see `models`
 
 
 def _models(s: str) -> list[str]:
@@ -175,18 +178,74 @@ def cmd_mutate(a):
     return 0 if caught == total else 1
 
 
+def _quota_line():
+    from eval.client import CallFailed, key_status
+    try:
+        q = key_status()
+    except (CallFailed, OSError, ValueError) as e:
+        return f"free requests left today: unknown ({str(e)[:80]})"
+    return (f"free requests left today: {q['remaining']} of {q['limit']} (used {q['used']}; the count resets at "
+            f"00:00 UTC = 05:30 IST)")
+
+
+def _run_reader(tasks, folder: Path, out: Path):
+    from reader.evaluate import evaluate as reader_evaluate, write
+    print(f"MAAPAK reader on the same {len(tasks)} tasks (runs here, no API):")
+    write(reader_evaluate(tasks, folder, log=lambda *x: None), out / "reader")
+
+
 def cmd_eval(a):
     from eval.report import markdown, write_summary
     from eval.run import evaluate
     from .build import load_tasks
     tasks = load_tasks(Path(a.tasks))
     out = Path(a.out)
+    models = _models(a.models)
+    real = [m for m in models if not m.startswith("mock/")]
+    print(f"{len(tasks)} tasks x {len(models)} models = {len(tasks) * len(models)} replies needed "
+          f"({', '.join(models)})")
+    if real and not os.environ.get("OPENROUTER_API_KEY", "").strip():
+        print("OPENROUTER_API_KEY is not set. In PowerShell: $env:OPENROUTER_API_KEY = Read-Host \"Paste OpenRouter "
+              "key\", then pass it to Docker with: docker run -e OPENROUTER_API_KEY ...")
+        return 2
+    if real:
+        print("  " + _quota_line())
     settings = {"temperature": 0, "max_tokens": a.max_tokens, "reasoning": {"effort": a.effort}}
-    evaluate(tasks, Path(a.tasks), out, _models(a.models), settings, cache_dir=Path(a.cache), workers=a.workers,
-             blind=a.blind, allow_mock=a.allow_mock)
+    evaluate(tasks, Path(a.tasks), out, models, settings, cache_dir=Path(a.cache), workers=a.workers,
+             blind=a.blind, allow_mock=a.allow_mock, max_calls=a.max_calls)
+    if not a.no_reader and not a.blind:
+        _run_reader(tasks, Path(a.tasks), out)
     s = write_summary(out, a.title)
     print(markdown(s, a.title))
+    if real:
+        print(_quota_line())
     return 0 if s["complete"] else 1
+
+
+def cmd_models(a):
+    from eval.client import FREE_MODELS, free_vision_models, list_models
+    try:
+        rows = free_vision_models(list_models())
+    except Exception as e:  # noqa: BLE001  (network trouble is reported, not raised)
+        print(f"could not read OpenRouter's model list: {e}")
+        return 1
+    print(f"{len(rows)} free OpenRouter models take an image (checked now; the free list changes often):")
+    print(f"  {'model ID':52s} {'context':>9s} {'max reply':>10s}  reasoning")
+    for r in rows:
+        mark = "  <- used here" if r["id"] in FREE_MODELS else ""
+        print(f"  {r['id']:52s} {r['context'] or '?':>9} {r['max_output'] or '?':>10}  "
+              f"{'yes' if r['reasoning'] else 'no '}{mark}")
+    gone = [m for m in FREE_MODELS if m not in {r['id'] for r in rows}]
+    if gone:
+        print("  not in the free list any more: " + ", ".join(gone) + " (pick another with --models)")
+    Path("out").mkdir(exist_ok=True)
+    Path("out/free_vision_models.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    return 0
+
+
+def cmd_quota(a):
+    print(_quota_line())
+    return 0
 
 
 def cmd_reproduce(a):
@@ -244,7 +303,9 @@ def cmd_fresh(a):
         return 0
     settings = {"temperature": 0, "max_tokens": a.max_tokens, "reasoning": {"effort": a.effort}}
     evaluate([rec], out / "tasks", out / "results", _models(a.models), settings, cache_dir=Path(a.cache),
-             workers=a.workers, allow_mock=True)
+             workers=a.workers, allow_mock=True, max_calls=a.max_calls)
+    if not a.no_reader:
+        _run_reader([rec], out / "tasks", out / "results")
     s = write_summary(out / "results", f"Fresh task {rec['task_id']}")
     print(markdown(s, f"Fresh task {rec['task_id']}"))
     return 0
@@ -268,9 +329,13 @@ def main(argv=None):
 
     def eval_args(p):
         p.add_argument("--models", default=MODELS, help=f"comma-separated OpenRouter model IDs (default {MODELS})")
-        p.add_argument("--max-tokens", type=int, default=64000)
+        p.add_argument("--max-tokens", type=int, default=32000,
+                       help="reply budget (default 32000; lowered per model to what its free provider accepts)")
         p.add_argument("--effort", default="high", help="reasoning effort (default high)")
-        p.add_argument("--workers", type=int, default=4)
+        p.add_argument("--workers", type=int, default=2, help="requests in flight at once (default 2)")
+        p.add_argument("--max-calls", type=int, default=None,
+                       help="stop after this many requests in this run (protects the free daily limit)")
+        p.add_argument("--no-reader", action="store_true", help="do not run the MAAPAK reader on the same tasks")
         p.add_argument("--cache", default=str(ROOT / "results" / "cache"))
         p.add_argument("--blind", action="store_true", help="send the question without the image")
         p.add_argument("--allow-mock", action="store_true")
@@ -311,6 +376,10 @@ def main(argv=None):
     p.add_argument("--per-type", type=int, default=1, help="valid tasks to break per question type (default 1)")
     p.add_argument("--out", default=None)
     p.set_defaults(fn=cmd_mutate)
+    p = sub.add_parser("models", help="list free OpenRouter models that take an image (no key needed)")
+    p.set_defaults(fn=cmd_models)
+    p = sub.add_parser("quota", help="free-model requests left today for OPENROUTER_API_KEY")
+    p.set_defaults(fn=cmd_quota)
     p = sub.add_parser("eval", help="run models on a task folder")
     p.add_argument("--tasks", required=True)
     p.add_argument("--out", required=True)

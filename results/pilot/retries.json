@@ -1,0 +1,44 @@
+[
+ {
+  "model": "google/gemma-4-26b-a4b-it:free",
+  "kind": "busy",
+  "status": 429,
+  "error": "HTTP 429: {\"message\": \"Provider returned error\", \"code\": 429, \"metadata\": {\"raw\": \"google/gemma-4-26b-a4b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/w",
+  "time_utc": "2026-12-02 10:15:54"
+ },
+ {
+  "model": "google/gemma-4-26b-a4b-it:free",
+  "kind": "busy",
+  "status": 429,
+  "error": "HTTP 429: {\"message\": \"Provider returned error\", \"code\": 429, \"metadata\": {\"raw\": \"google/gemma-4-26b-a4b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/w",
+  "time_utc": "2026-12-02 10:16:17"
+ },
+ {
+  "model": "google/gemma-4-26b-a4b-it:free",
+  "kind": "busy",
+  "status": 429,
+  "error": "HTTP 429: {\"message\": \"Provider returned error\", \"code\": 429, \"metadata\": {\"raw\": \"google/gemma-4-26b-a4b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/w",
+  "time_utc": "2026-12-02 10:17:09"
+ },
+ {
+  "model": "google/gemma-4-26b-a4b-it:free",
+  "kind": "busy",
+  "status": 429,
+  "error": "HTTP 429: {\"message\": \"Provider returned error\", \"code\": 429, \"metadata\": {\"raw\": \"google/gemma-4-26b-a4b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/w",
+  "time_utc": "2026-12-02 10:17:14"
+ },
+ {
+  "model": "google/gemma-4-26b-a4b-it:free",
+  "kind": "busy",
+  "status": 429,
+  "error": "HTTP 429: {\"message\": \"Provider returned error\", \"code\": 429, \"metadata\": {\"raw\": \"google/gemma-4-26b-a4b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/w",
+  "time_utc": "2026-12-02 10:17:38"
+ },
+ {
+  "model": "google/gemma-4-26b-a4b-it:free",
+  "kind": "busy",
+  "status": 429,
+  "error": "HTTP 429: {\"message\": \"Provider returned error\", \"code\": 429, \"metadata\": {\"raw\": \"google/gemma-4-26b-a4b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/w",
+  "time_utc": "2026-12-02 10:18:18"
+ }
+]

@@ -1,0 +1,78 @@
+{
+  "generated": 11,
+  "generation_failed": 2,
+  "accepted": 10,
+  "rejected_by": {
+    "fair_geometry": 1
+  },
+  "seconds": 76.2,
+  "spec": {
+    "name": "pilot",
+    "description": "Pilot set, run before the reported set is fixed: every question type at level 1 (straight on, no glare) and level 3 (steep tilt, glare streaks). Rule first_valid from seed 600 / 700 (no overlap with the sample, pool or final seeds). Used to pick the free models and to tune the generator.",
+    "rule": "first_valid",
+    "max_seeds_per_entry": 60,
+    "entries": [
+      {
+        "template": "read_value",
+        "difficulty": 1,
+        "seed_start": 600,
+        "n": 1
+      },
+      {
+        "template": "read_value",
+        "difficulty": 3,
+        "seed_start": 700,
+        "n": 1
+      },
+      {
+        "template": "dual_scale",
+        "difficulty": 1,
+        "seed_start": 10600,
+        "n": 1
+      },
+      {
+        "template": "dual_scale",
+        "difficulty": 3,
+        "seed_start": 10700,
+        "n": 1
+      },
+      {
+        "template": "peak_hold",
+        "difficulty": 1,
+        "seed_start": 20600,
+        "n": 1
+      },
+      {
+        "template": "peak_hold",
+        "difficulty": 3,
+        "seed_start": 20700,
+        "n": 1
+      },
+      {
+        "template": "offset_scale",
+        "difficulty": 1,
+        "seed_start": 30600,
+        "n": 1
+      },
+      {
+        "template": "offset_scale",
+        "difficulty": 3,
+        "seed_start": 30700,
+        "n": 1
+      },
+      {
+        "template": "safety_panel",
+        "difficulty": 1,
+        "seed_start": 40600,
+        "n": 1
+      },
+      {
+        "template": "safety_panel",
+        "difficulty": 3,
+        "seed_start": 40700,
+        "n": 1
+      }
+    ]
+  },
+  "generator_version": "maapak-gauge-1.0.0"
+}

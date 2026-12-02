@@ -1,0 +1,3 @@
+{
+ "error": "google/gemma-4-26b-a4b-it:free failed 2 calls in a row (busy free provider or a refused request); skipped for the rest of this run"
+}
