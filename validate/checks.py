@@ -9,8 +9,8 @@ are logged; it is never counted as a model failure.
                          pointer angles) and must get the same answer
   unique_answer          exactly one pointer and one scale match the question; on a panel exactly one
                          boiler is over its maximum, every gauge at least two small ticks from its limit
-  reader_agrees          MAAPAK's camera-image reader recovers the answer from the PNG alone (added in
-                         Step 2; until then this check is reported as not run)
+  reader_agrees          MAAPAK's reader, given only the PNG and the question, either gives the same answer
+                         (within tolerance) or abstains; a confident different answer fails the task
   render_matches_data    each pointer is found in the clean render within 1 degree of the data
   fair_geometry          tilt, framing, glare, covered numbers, tick spacing at model size, pointer gaps
   legible_at_model_size  Tesseract reads every text the answer depends on at 768 px short side
@@ -40,7 +40,7 @@ ANSWER_TYPES = ("number", "integer", "label", "multiple_choice", "sequence")
 CHECK_ORDER = ("schema", "data_first", "independent_answer", "unique_answer", "reader_agrees",
                "render_matches_data", "fair_geometry", "legible_at_model_size", "answer_not_in_question",
                "shortcut_resistant")
-PENDING = ("reader_agrees",)  # implemented in Step 2
+PENDING = ()
 
 
 def sha256(b: bytes) -> str:
@@ -189,7 +189,24 @@ def _shortcuts(rec: dict, data: dict) -> dict:
             "problems": [f"the trap {k} lands inside the answer's tolerance" for k in hits]}
 
 
-def run_checks(rec: dict, task_dir: Path, reader=None) -> dict:
+def maapak_reader(rec: dict, data: dict, rgb: np.ndarray) -> dict:
+    """The 10th check: an independent solver that works from the pixels, as a model would."""
+    from reader.pipeline import answer
+    r = answer(rgb, rec["question"])
+    if r["status"] != "ANSWERED":
+        return {"pass": True, "abstained": True, "reason": r.get("reason", ""), "problems": []}
+    a = r["answer"]
+    if rec["answer_type"] == "number":
+        ok = abs(float(a) - float(rec["answer"])) <= float(rec["tolerance_abs"]) + 1e-9
+        shown = round(float(a), 4)
+    else:
+        ok = str(a) == str(rec["answer"])
+        shown = a
+    return {"pass": ok, "abstained": False, "reader_answer": shown,
+            "problems": [] if ok else [f"the reader reads {shown!r} from the image, the answer key says {rec['answer']!r}"]}
+
+
+def run_checks(rec: dict, task_dir: Path, reader=maapak_reader) -> dict:
     """Run every check; returns {name: result}. Each result has pass and problems."""
     data_bytes = (task_dir / rec["data"]).read_bytes()
     png = (task_dir / rec["image"]).read_bytes()
@@ -201,7 +218,7 @@ def run_checks(rec: dict, task_dir: Path, reader=None) -> dict:
     res["independent_answer"] = _independent(rec, data)
     res["unique_answer"] = _unique(data)
     if reader is None:
-        res["reader_agrees"] = {"pass": None, "problems": [], "note": "the MAAPAK reader is added in Step 2"}
+        res["reader_agrees"] = {"pass": None, "problems": [], "note": "not run"}
     else:
         res["reader_agrees"] = reader(rec, data, rgb)
     res["render_matches_data"] = render_check.check_render(data, R.render_array(data["scene"], effects=False))

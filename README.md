@@ -8,9 +8,9 @@ PI-204 read?", "Which boiler is above its maximum?"), and proves the answer befo
 It then tests frontier vision models on those tasks, and (from Step 2) compares them with MAAPAK's own
 geometry-based reader.
 
-> Status: **Step 1 of 5 is built: the gauge factory and its checks.** The reader (Step 2), the model
-> evaluation (Step 3), the demo UI and deck (Step 4) and the video (Step 5) follow. Sections that need those
-> steps say so.
+> Status: **Steps 1–2 of 5 are built: the gauge factory with its 10 checks, and the MAAPAK reader.** The
+> model evaluation (Step 3), the demo UI and deck (Step 4) and the video (Step 5) follow. Sections that need
+> those steps say so.
 
 ## Problem statement
 
@@ -46,6 +46,7 @@ TASK SET → models (image only) → scored against the proven answers
 |---|---|
 | `gen/families/gauge/` | scales (`scale.py`), camera (`camera.py`), dial assembly (`dial.py`), renderer (`render.py`), the five question types (`templates.py`), styles (`styles.py`) |
 | `validate/` | the checks (`checks.py`), independent solver, fairness, render check, OCR legibility, mutation testing |
+| `reader/` | the MAAPAK reader: dial finder, exact perspective correction, scale reading, pointers, plates, answers |
 | `eval/` | OpenRouter client with cache and retries, prompt, scoring, reports |
 | `factory/` | the command line: `generate`, `build`, `validate`, `gallery`, `mutate`, `eval`, `reproduce`, `fresh`, `report`, `check` |
 | `configs/` | `sample20.json` (look-over set), `final.json` (the 10 reported tasks), `pool.json` (pilots) |
@@ -74,7 +75,7 @@ over to dials it has not seen.
 | `data_first` | the data JSON is unchanged, and re-rendering it reproduces the image pixel for pixel |
 | `independent_answer` | separately written code re-reads the dial from the data (printed numbers and pointer angles, the scale chosen by the question's own unit) and gets the same answer |
 | `unique_answer` | exactly one pointer and one scale fit the question; on a panel exactly one boiler is over, all at least two ticks from their limits |
-| `reader_agrees` | MAAPAK's reader recovers the answer from the image alone (**Step 2**) |
+| `reader_agrees` | MAAPAK's reader, given only the image and the question, gives the same answer or says CHECK MANUALLY; a confident different answer fails the task |
 | `render_matches_data` | each pointer is found in the clean render within 1° of the data |
 | `fair_geometry` | tilt ≤ 40°, nothing cut off, no overlapping text, glare < 0.3 over what the answer needs, a readable number on each side of the pointer, ticks ≥ 4.5 px apart at model size |
 | `legible_at_model_size` | Tesseract reads every text the answer needs at 768 px on the short side |
@@ -85,6 +86,29 @@ over to dials it has not seen.
 printed numbers shifted, glare on the pointer, a second needle, a second boiler over its limit, the answer in
 the question, unreadable numbers, a 60° camera, data edited after rendering, a trap inside the tolerance) and
 reports which checks catch each break. Every break must be caught.
+
+### The MAAPAK reader
+
+A second, completely separate way to read every task: from the PNG and the question only, like a model.
+
+```
+PHOTO
+ ▼ 1 FIND DIAL ........ bright round regions with a dark rim, each fitted with an ellipse
+ ▼ 2 FIND HUB ......... the widest dark blob near the middle (strict and loose thresholds, for glare)
+ ▼ 3 UNDO TILT ........ exact: the hub and the rim ellipse give the plane's vanishing line (pole-polar),
+ │                      a homography sends it to infinity, an affine map makes the rim a circle
+ ▼ 4 TURN UPRIGHT ..... rotate the gap in the tick marks to the bottom
+ ▼ 5 READ SCALE ....... dark and red ink separately; words → Tesseract (digits only); RANSAC line
+ │                      value = m·angle + c; every number snapped to its major tick (0.1° precision)
+ ▼ 6 POINTERS ......... rays from the hub every 0.25°: the dark needle and the red peak pointer,
+ │                      refined to 0.1° with a median of cross-sections
+ ▼ 7 ANSWER ........... the scale the question asks for (by unit), value ± error; on a panel each tag plate
+                        is straightened with its dial's homography and read; SAFE / UNSAFE / CHECK MANUALLY
+```
+
+It never guesses: if its uncertainty is larger than the question's tolerance, or a scale, pointer or plate
+cannot be read, it answers **CHECK MANUALLY**. `factory reader-eval` reports how often it is right, wrong and
+abstaining, by question type, level and style, with the held-out style shown separately.
 
 ## How the tasks were made hard
 
@@ -116,6 +140,9 @@ docker run --rm -v "${PWD}:/app" maapak gallery --tasks tasks/sample20
 docker run --rm -v "${PWD}:/app" maapak mutate --tasks tasks/sample20
 # one brand-new task (choose the seed with --seed, the question type with --template, the level with --difficulty)
 docker run --rm -v "${PWD}:/app" maapak fresh --seed 7 --no-eval
+# the MAAPAK reader: score it on a task folder, or read any gauge photo (stage images go to out/read)
+docker run --rm -v "${PWD}:/app" maapak reader-eval --tasks tasks/sample20
+docker run --rm -v "${PWD}:/app" maapak read --image path/to/gauge.png --limit 8
 ```
 
 The commands that rebuild and evaluate the 10 reported tasks (`reproduce`, with `-e OPENROUTER_API_KEY` and
@@ -128,6 +155,9 @@ The commands that rebuild and evaluate the 10 reported tasks (`reproduce`, with 
   OpenCV, Tesseract with pytesseract, requests, pytest.
 - From our own earlier Track 2 prototype (JAAL, on the `jaal-v1` branch): the seeded random number generator,
   the task builder and check runner, and the OpenRouter client, adapted for gauges.
+- `docs/DESIGN.md`: the visual style guide used for the demo UI, from OpenDesignMD (MIT licence, © 2026 Fudge and
+  VoltAgent). It describes the public look of clickhouse.com; MAAPAK is not affiliated with ClickHouse and uses
+  none of its names, logos or fonts (Inter and JetBrains Mono are open-source).
 - Development used an AI coding assistant (Claude); all design decisions and every output were reviewed by
   the team.
 

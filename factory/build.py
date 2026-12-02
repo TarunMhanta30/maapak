@@ -28,7 +28,7 @@ def task_id(template: str, difficulty: int, style: str, seed: int) -> str:
 
 
 def build_task(template: str, seed: int, difficulty: int, style: str | None, out: Path,
-               knob_overrides: dict | None = None, check: bool = True, reader=None) -> dict:
+               knob_overrides: dict | None = None, check: bool = True) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     for sub in ("data", "images", "checks"):
         (out / sub).mkdir(exist_ok=True)
@@ -70,7 +70,7 @@ def build_task(template: str, seed: int, difficulty: int, style: str | None, out
         "build_seconds": None,
     }
     if check:
-        res = run_checks(rec, out, reader=reader)
+        res = run_checks(rec, out)
         (out / "checks" / f"{tid}.json").write_bytes(canonical_json(res))
         rec["checks"] = summary(res)
         rec["checks_passed"] = all(rec["checks"].values())

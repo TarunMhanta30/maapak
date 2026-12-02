@@ -4,6 +4,8 @@
   build      build one task (template, seed, difficulty, style)
   validate   re-run every automatic check on an existing task folder
   gallery    one picture of a whole task folder: every gauge with its answer
+  read       read any gauge photo with the MAAPAK reader (optionally answer a question); saves stage images
+  reader-eval  how often the MAAPAK reader is right, wrong or says CHECK MANUALLY on a task folder
   mutate     break valid tasks on purpose and show which checks catch each break
   eval       run models on a task folder, write responses.csv, run_config.json, raw replies
   reproduce  rebuild a task folder from its seeds, prove it is identical, then evaluate and score it
@@ -66,7 +68,7 @@ def cmd_validate(a):
         fails = [k for k, v in s.items() if not v]
         print(f"{'PASS' if ok else 'FAIL'}  {t['task_id']}  ({sum(s.values())}/{len(s)} checks)"
               + (f"  failed: {', '.join(fails)}" if fails else ""))
-    note = f" ({', '.join(PENDING)} is added in Step 2)" if PENDING else ""
+    note = f" ({', '.join(PENDING)} not run)" if PENDING else ""
     print(f"{len(tasks) - bad}/{len(tasks)} tasks pass every check{note}")
     return 1 if bad else 0
 
@@ -76,6 +78,72 @@ def cmd_gallery(a):
     out = Path(a.out) if a.out else Path(a.tasks) / "gallery.png"
     gallery(Path(a.tasks), out, cols=a.cols)
     print(f"wrote {out}")
+    return 0
+
+
+def cmd_read(a):
+    import numpy as np
+    from PIL import Image
+    from reader import viz
+    from reader.pipeline import answer, parse_question, pick_ring, value_on
+    img = Image.open(a.image)
+    try:
+        from PIL import ImageOps
+        img = ImageOps.exif_transpose(img)  # phone photos store their rotation separately
+    except Exception:
+        pass
+    img = img.convert("RGB")
+    if max(img.size) > 1600:  # phone photos: work at a size like the generated tasks
+        k = 1600 / max(img.size)
+        img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
+    rgb = np.asarray(img)
+    q = a.question or ""
+    res = answer(rgb, q) if q else answer(rgb, "What does it read?")
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    stem = Path(a.image).stem
+    for name, im in viz.stages(rgb, res).items():
+        Image.fromarray(im).save(out / f"{stem}_{name}.png")
+    for i, d in enumerate(res.get("dials", [])):
+        if not d.get("ok"):
+            print(f"dial {i + 1}: not readable ({d.get('reason')})")
+            continue
+        for kind, p in d["pointers"].items():
+            for ring in d["rings"]:
+                if ring.get("ok"):
+                    v, sd = value_on(ring, p)
+                    print(f"dial {i + 1}: {kind} pointer on the {ring['color']} scale reads {v:.3f} ± {2.5 * sd:.3f}"
+                          f"  (numbers used: {', '.join(f'{n['value']:g}' for n in ring['numbers'])})")
+        if d.get("plate"):
+            print(f"dial {i + 1}: plate {d['plate']['tag']}  MAX {d['plate']['max']}")
+    if q:
+        print(f"question: {q}")
+        print(f"answer: {res.get('answer')!r}  [{res['status']}]" + (f"  {res.get('reason')}" if res.get('reason') else ""))
+    if a.limit is not None and res.get("dials"):
+        d = res["dials"][0]
+        ring, _ = pick_ring(d, a.unit) if d.get("ok") else (None, "")
+        if ring and "main" in d["pointers"]:
+            v, sd = value_on(ring, d["pointers"]["main"])
+            e = 2.5 * sd
+            verdict = "UNSAFE" if v - e > a.limit else ("SAFE" if v + e < a.limit else "CHECK MANUALLY")
+            print(f"limit {a.limit:g}: reading {v:.3f} ± {e:.3f} -> {verdict}")
+        else:
+            print(f"limit {a.limit:g}: CHECK MANUALLY (the dial could not be read)")
+    print(f"stage images in {out}")
+    return 0
+
+
+def cmd_reader_eval(a):
+    from reader.evaluate import evaluate, markdown, write
+    from .build import load_tasks
+    folder = Path(a.tasks)
+    tasks = load_tasks(folder)
+    print(f"MAAPAK reader on {len(tasks)} tasks in {folder}")
+    res = evaluate(tasks, folder)
+    out = Path(a.out) if a.out else folder
+    write(res, out)
+    print(markdown(res["summary"]))
+    print(f"wrote {out / 'reader_report.md'}")
     return 0
 
 
@@ -227,6 +295,17 @@ def main(argv=None):
     p.add_argument("--out", default=None)
     p.add_argument("--cols", type=int, default=4)
     p.set_defaults(fn=cmd_gallery)
+    p = sub.add_parser("read", help="read a gauge photo with the MAAPAK reader")
+    p.add_argument("--image", required=True)
+    p.add_argument("--question", default=None, help="a task question (states unit and tolerance)")
+    p.add_argument("--limit", type=float, default=None, help="safety limit for a SAFE/UNSAFE verdict")
+    p.add_argument("--unit", default=None, help="unit of the limit when the dial has two scales (psi or bar...)")
+    p.add_argument("--out", default="out/read")
+    p.set_defaults(fn=cmd_read)
+    p = sub.add_parser("reader-eval", help="score the MAAPAK reader on a task folder")
+    p.add_argument("--tasks", required=True)
+    p.add_argument("--out", default=None)
+    p.set_defaults(fn=cmd_reader_eval)
     p = sub.add_parser("mutate", help="break valid tasks on purpose; every break must be caught")
     p.add_argument("--tasks", required=True)
     p.add_argument("--per-type", type=int, default=1, help="valid tasks to break per question type (default 1)")

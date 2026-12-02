@@ -29,7 +29,7 @@ def test_every_template_gives_valid_tasks(tmp_path):
     for t in TEMPLATES:
         rec = _valid(t, 3, tmp_path)
         assert all(rec["checks"].values()), rec["problems"]
-        assert "reader_agrees" not in rec["checks"]  # added in Step 2
+        assert rec["checks"]["reader_agrees"]  # the 10th check runs on every task
 
 
 @pytest.mark.parametrize("mutation", ["wrong_answer_key", "pointer_drawn_off", "printed_numbers_shifted",
