@@ -1,6 +1,7 @@
 {
   "models": [
-    "nvidia/nemotron-3.5-super-vl:free"
+    "nvidia/nemotron-3.5-super-vl:free",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
   ],
   "n_tasks": 10,
   "settings": {
@@ -10,12 +11,29 @@
       "effort": "high"
     }
   },
-  "max_tokens_by_model": {},
+  "max_tokens_by_model": {
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": 65536
+  },
   "blind": false,
-  "reasoning_by_model": {},
-  "date_utc": "2026-12-03 04:33",
+  "reasoning_by_model": {
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+      "effort": "none"
+    }
+  },
+  "date_utc": "2026-12-03 10:23",
   "per_model": {
     "nvidia/nemotron-3.5-super-vl:free": {
+      "correct": 3,
+      "n": 10,
+      "accuracy": 0.3,
+      "ci95": [
+        0.108,
+        0.603
+      ],
+      "cost_usd": 0.0,
+      "incomplete": 0
+    },
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
       "correct": 3,
       "n": 10,
       "accuracy": 0.3,
@@ -33,6 +51,10 @@
         0,
         2
       ],
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": [
+        0,
+        2
+      ],
       "MAAPAK reader": [
         2,
         2
@@ -43,6 +65,10 @@
         0,
         2
       ],
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": [
+        1,
+        2
+      ],
       "MAAPAK reader": [
         2,
         2
@@ -50,6 +76,10 @@
     },
     "peak_hold": {
       "nvidia/nemotron-3.5-super-vl:free": [
+        0,
+        2
+      ],
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": [
         0,
         2
       ],
@@ -63,6 +93,10 @@
         1,
         2
       ],
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": [
+        1,
+        2
+      ],
       "MAAPAK reader": [
         2,
         2
@@ -71,6 +105,10 @@
     "safety_panel": {
       "nvidia/nemotron-3.5-super-vl:free": [
         2,
+        2
+      ],
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": [
+        1,
         2
       ],
       "MAAPAK reader": [
@@ -85,6 +123,10 @@
         2,
         5
       ],
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": [
+        2,
+        5
+      ],
       "MAAPAK reader": [
         5,
         5
@@ -92,6 +134,10 @@
     },
     "3": {
       "nvidia/nemotron-3.5-super-vl:free": [
+        1,
+        5
+      ],
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": [
         1,
         5
       ],
@@ -106,11 +152,19 @@
       "nearest_number": 4,
       "other": 2,
       "no_answer": 1
+    },
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+      "other": 6,
+      "most_deflected_needle": 1
     }
   },
   "unsafe_misses": {
     "nvidia/nemotron-3.5-super-vl:free": [
       0,
+      2
+    ],
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": [
+      1,
       2
     ],
     "MAAPAK reader": [
@@ -124,6 +178,15 @@
         "parsed": "6",
         "correct": false,
         "mode": "nearest_number",
+        "ref": "5.125",
+        "template": "dual_scale",
+        "difficulty": "2",
+        "style": "vintage"
+      },
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+        "parsed": "6.5",
+        "correct": false,
+        "mode": "other",
         "ref": "5.125",
         "template": "dual_scale",
         "difficulty": "2",
@@ -145,6 +208,15 @@
         "difficulty": "3",
         "style": "vintage"
       },
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+        "parsed": "13.5",
+        "correct": false,
+        "mode": "other",
+        "ref": "14.375",
+        "template": "dual_scale",
+        "difficulty": "3",
+        "style": "vintage"
+      },
       "MAAPAK reader": {
         "parsed": "14.372",
         "state": "correct",
@@ -156,6 +228,15 @@
         "parsed": "60",
         "correct": false,
         "mode": "nearest_number",
+        "ref": "63.75",
+        "template": "offset_scale",
+        "difficulty": "2",
+        "style": "modern"
+      },
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+        "parsed": "62",
+        "correct": true,
+        "mode": "",
         "ref": "63.75",
         "template": "offset_scale",
         "difficulty": "2",
@@ -177,6 +258,15 @@
         "difficulty": "3",
         "style": "vintage"
       },
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+        "parsed": "-0.6",
+        "correct": false,
+        "mode": "other",
+        "ref": "2.65",
+        "template": "offset_scale",
+        "difficulty": "3",
+        "style": "vintage"
+      },
       "MAAPAK reader": {
         "parsed": "2.648",
         "state": "correct",
@@ -193,6 +283,15 @@
         "difficulty": "2",
         "style": "vintage"
       },
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+        "parsed": "45",
+        "correct": false,
+        "mode": "other",
+        "ref": "30.0",
+        "template": "peak_hold",
+        "difficulty": "2",
+        "style": "vintage"
+      },
       "MAAPAK reader": {
         "parsed": "29.997",
         "state": "correct",
@@ -201,6 +300,15 @@
     },
     "gauge-peak_hold-d3-classic-s21300": {
       "nvidia/nemotron-3.5-super-vl:free": {
+        "parsed": "5",
+        "correct": false,
+        "mode": "other",
+        "ref": "4.625",
+        "template": "peak_hold",
+        "difficulty": "3",
+        "style": "classic"
+      },
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
         "parsed": "5",
         "correct": false,
         "mode": "other",
@@ -225,6 +333,15 @@
         "difficulty": "2",
         "style": "classic"
       },
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+        "parsed": "3.5",
+        "correct": false,
+        "mode": "other",
+        "ref": "2.875",
+        "template": "read_value",
+        "difficulty": "2",
+        "style": "classic"
+      },
       "MAAPAK reader": {
         "parsed": "2.877",
         "state": "correct",
@@ -236,6 +353,15 @@
         "parsed": "",
         "correct": false,
         "mode": "no_answer",
+        "ref": "1.075",
+        "template": "read_value",
+        "difficulty": "3",
+        "style": "vintage"
+      },
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+        "parsed": "1.1",
+        "correct": true,
+        "mode": "",
         "ref": "1.075",
         "template": "read_value",
         "difficulty": "3",
@@ -257,6 +383,15 @@
         "difficulty": "2",
         "style": "modern"
       },
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+        "parsed": "B-6",
+        "correct": true,
+        "mode": "",
+        "ref": "B-6",
+        "template": "safety_panel",
+        "difficulty": "2",
+        "style": "modern"
+      },
       "MAAPAK reader": {
         "parsed": "B-6",
         "state": "correct",
@@ -268,6 +403,15 @@
         "parsed": "B-5",
         "correct": true,
         "mode": "",
+        "ref": "B-5",
+        "template": "safety_panel",
+        "difficulty": "3",
+        "style": "modern"
+      },
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+        "parsed": "B-6",
+        "correct": false,
+        "mode": "most_deflected_needle",
         "ref": "B-5",
         "template": "safety_panel",
         "difficulty": "3",
@@ -300,6 +444,24 @@
         8
       ]
     },
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+      "0.5": [
+        2,
+        8
+      ],
+      "1": [
+        3,
+        8
+      ],
+      "2": [
+        5,
+        8
+      ],
+      "4": [
+        7,
+        8
+      ]
+    },
     "MAAPAK reader": {
       "0.5": [
         8,
@@ -320,7 +482,8 @@
     }
   },
   "median_miss_divisions": {
-    "nvidia/nemotron-3.5-super-vl:free": 1.0
+    "nvidia/nemotron-3.5-super-vl:free": 1.0,
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": 2.75
   },
   "reader": {
     "correct": 10,
@@ -336,10 +499,8 @@
   "stumped_all_models": [
     "gauge-dual_scale-d2-vintage-s11200",
     "gauge-dual_scale-d3-vintage-s11300",
-    "gauge-offset_scale-d2-modern-s31200",
     "gauge-offset_scale-d3-vintage-s31300",
     "gauge-peak_hold-d2-vintage-s21200",
-    "gauge-peak_hold-d3-classic-s21300",
-    "gauge-read_value-d3-vintage-s01301"
+    "gauge-peak_hold-d3-classic-s21300"
   ]
 }

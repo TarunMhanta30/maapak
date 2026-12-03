@@ -1,0 +1,64 @@
+{
+ "request": {
+  "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+  "temperature": 0,
+  "max_tokens": 65536,
+  "reasoning": {
+   "effort": "none"
+  },
+  "usage": {
+   "include": true
+  },
+  "prompt": "This control panel shows 4 boiler pressure gauges. The plate under each gauge gives the boiler's tag and its maximum allowed pressure. Exactly one boiler is above its maximum right now. Which boiler is it? Answer with the tag exactly as printed on its plate.\n\nHow to read the image:\n- Use only what you can see in the image.\n- Read the numbers printed on the dial's scale and count the small tick marks between them.\n- Give the value the question asks for, in the unit it asks for.\n\nWork it out carefully, then give your final answer on the last line, exactly in this form:\nANSWER: <the tag exactly as printed>",
+  "image_sha256": "9d331613ba5dfb6d77ca0008cf30242f3a130b4effeabc3687043c3d5644528f"
+ },
+ "response": {
+  "id": "gen-1796292140-plJsv3D6AfNdypcYfaPW",
+  "object": "chat.completion",
+  "created": 1796292140,
+  "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+  "provider": "Nvidia",
+  "system_fingerprint": null,
+  "service_tier": null,
+  "choices": [
+   {
+    "index": 0,
+    "logprobs": null,
+    "finish_reason": "stop",
+    "native_finish_reason": "stop",
+    "message": {
+     "role": "assistant",
+     "content": "ANSWER: B-6",
+     "refusal": null,
+     "reasoning": null
+    }
+   }
+  ],
+  "usage": {
+   "prompt_tokens": 1809,
+   "completion_tokens": 9,
+   "total_tokens": 1818,
+   "cost": 0,
+   "is_byok": false,
+   "prompt_tokens_details": {
+    "cached_tokens": 0,
+    "cache_write_tokens": 0,
+    "audio_tokens": 0,
+    "video_tokens": 0
+   },
+   "cost_details": {
+    "upstream_inference_cost": 0,
+    "upstream_inference_prompt_cost": 0,
+    "upstream_inference_completions_cost": 0
+   },
+   "completion_tokens_details": {
+    "reasoning_tokens": 0,
+    "image_tokens": 0,
+    "audio_tokens": 0
+   }
+  }
+ },
+ "latency_s": 29.01,
+ "attempts": 1,
+ "_cached": true
+}

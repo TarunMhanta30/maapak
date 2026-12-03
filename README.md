@@ -2,7 +2,7 @@
 
 **Innodata AI Hackathon 2026 · Track 2: Visual Problem & Model Evaluation · Team: Anonymous hackers**
 
-Live demo (no install): https://tarunmhanta30.github.io/maapak/ · Demo video: linked on the submission form
+Live demo (no install): https://tarunmhanta30.github.io/maapak/ · Live app (reads your own gauge photo): https://maapak.onrender.com (free server; the first visit wakes it in about a minute) · Demo video: linked on the submission form
 
 MAAPAK is a task factory for industrial analog gauges. It draws realistic pressure gauges and thermometers,
 photographed from an angle with glare on the glass, asks a question a plant operator would ask ("What does
@@ -20,6 +20,7 @@ shows all of it: read any gauge photo, see where the models fail, build a task l
 |---|---|---|
 | **MAAPAK reader** (runs locally, no AI model) | **10/10** | **0** (said CHECK MANUALLY 0 times) |
 | Nemotron 3.5 Super VL (free, `nvidia/nemotron-3.5-super-vl:free`) | 3/10 | 7 |
+| Nemotron 3 Nano Omni (free, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`) | 3/10 | 7 |
 
 The models get near the needle but not to the last small division: Nemotron 3.5 Super VL was within one division of the true reading on 5/8 numeric tasks, within the tolerance (half a division) on 1/8. Details: Key findings.
 
@@ -194,13 +195,14 @@ What the pilot showed, and what we changed because of it:
 
 ## Key findings
 
-Measured on the 10 reported tasks (`results/final`, generator 1.1.0, temperature 0, max_tokens 32000, reasoning effort high, run 2026-12-03 04:33 UTC) with 1 free vision models. Every table is in `results/final/summary.md`; every raw reply is in `results/final/raw/`.
+Measured on the 10 reported tasks (`results/final`, generator 1.1.0, temperature 0, max_tokens 32000, reasoning effort high (`nemotron-3-nano-omni-30b-a3b-reasoning:free`: max_tokens 65536, reasoning off (effort none): its replies were cut off at the default settings, so every task was run again with these), run 2026-12-03 10:23 UTC) with 2 free vision models. Every table is in `results/final/summary.md`; every raw reply is in `results/final/raw/`.
 
-1. **Free vision models cannot be trusted to read a gauge.** Correct answers: `nemotron-3.5-super-vl:free` 3/10 (95% CI 11%-60%). The MAAPAK reader, which measures the needle angle against the printed scale, read 10/10 correctly and was confidently wrong 0 times (it said CHECK MANUALLY 0 times).
-2. **They get near the needle, but not to the last small division.** 4 of the 7 wrong numeric answers were the printed number nearest the needle. Within one small division of the true reading: `nemotron-3.5-super-vl:free` 5/8; within the tolerance (half a division): `nemotron-3.5-super-vl:free` 1/8. A wrong reading missed by a median of `nemotron-3.5-super-vl:free` 1.0 small divisions.
-3. **Camera angle and glare are not the main problem; the dial is.** By level: level 2: `nemotron-3.5-super-vl:free` 2/5; level 3: `nemotron-3.5-super-vl:free` 1/5. In the pilot, straight-on gauges with no glare (level 1) were no easier: `nemotron-3.5-super-vl:free` 1/5.
-4. **Comparing is easier than reading.** `nemotron-3.5-super-vl:free` found the boiler over its maximum in 2/2 panels (pilot, before the margin was tightened: 2/2) but read 1/8 numeric gauges correctly. Deciding over or under a printed limit needs less precision than giving a value. A wrong panel answer is a missed alarm: the boiler really over its maximum gets an all-clear. Missed: `nemotron-3.5-super-vl:free` 0 of 2 panels; MAAPAK reader 0 of 2.
-5. 1 reply had no final `ANSWER:` line and was scored wrong (the full replies are in `results/final/raw/`).
+1. **Free vision models cannot be trusted to read a gauge.** Correct answers: `nemotron-3.5-super-vl:free` 3/10 (95% CI 11%-60%), `nemotron-3-nano-omni-30b-a3b-reasoning:free` 3/10 (95% CI 11%-60%). The MAAPAK reader, which measures the needle angle against the printed scale, read 10/10 correctly and was confidently wrong 0 times (it said CHECK MANUALLY 0 times).
+2. **They get near the needle, but not to the last small division.** 4 of the 13 wrong numeric answers were the printed number nearest the needle. Within one small division of the true reading: `nemotron-3.5-super-vl:free` 5/8, `nemotron-3-nano-omni-30b-a3b-reasoning:free` 3/8; within the tolerance (half a division): `nemotron-3.5-super-vl:free` 1/8, `nemotron-3-nano-omni-30b-a3b-reasoning:free` 2/8. A wrong reading missed by a median of `nemotron-3.5-super-vl:free` 1.0, `nemotron-3-nano-omni-30b-a3b-reasoning:free` 2.75 small divisions.
+3. **Camera angle and glare are not the main problem; the dial is.** By level: level 2: `nemotron-3.5-super-vl:free` 2/5, `nemotron-3-nano-omni-30b-a3b-reasoning:free` 2/5; level 3: `nemotron-3.5-super-vl:free` 1/5, `nemotron-3-nano-omni-30b-a3b-reasoning:free` 1/5. In the pilot, straight-on gauges with no glare (level 1) were no easier: `nemotron-3.5-super-vl:free` 1/5.
+4. **Comparing is easier than reading.** `nemotron-3.5-super-vl:free` found the boiler over its maximum in 2/2 panels (pilot, before the margin was tightened: 2/2) but read 1/8 numeric gauges correctly; `nemotron-3-nano-omni-30b-a3b-reasoning:free` found the boiler over its maximum in 1/2 panels but read 2/8 numeric gauges correctly. Deciding over or under a printed limit needs less precision than giving a value. A wrong panel answer is a missed alarm: the boiler really over its maximum gets an all-clear. Missed: `nemotron-3.5-super-vl:free` 0 of 2 panels, `nemotron-3-nano-omni-30b-a3b-reasoning:free` 1 of 2 panels; MAAPAK reader 0 of 2.
+5. **The traps they fell into, besides the nearest number:** picked the needle turned furthest, ignoring each gauge's own range: 1.
+6. 1 reply had no final `ANSWER:` line and was scored wrong (the full replies are in `results/final/raw/`).
 
 10 tasks give wide confidence intervals (shown above): read these findings as how the models failed on these tasks, not as a leaderboard.
 
@@ -265,12 +267,12 @@ docker build -t maapak .
 #    (and the MAAPAK reader, which needs no key). Choose the models with --models: any OpenRouter model IDs,
 #    comma-separated. A model that needed its own reply budget or reasoning effort in the reported run gets it
 #    again (from results/final/run_config.json). Results go to out/rebuild/results.
-docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak reproduce --tasks tasks/final --models "nvidia/nemotron-3.5-super-vl:free"
+docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak reproduce --tasks tasks/final --models "nvidia/nemotron-3.5-super-vl:free,nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 
 # 2. Build, check and evaluate one brand-new task. Choose the seed with --seed (any whole number), the question
 #    type with --template (read_value, dual_scale, peak_hold, offset_scale, safety_panel), the level with
 #    --difficulty (1, 2 or 3) and the models with --models. Output goes to out/fresh.
-docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak fresh --seed 7 --template dual_scale --difficulty 3 --models "nvidia/nemotron-3.5-super-vl:free"
+docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak fresh --seed 7 --template dual_scale --difficulty 3 --models "nvidia/nemotron-3.5-super-vl:free,nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 ```
 
 Other commands:
@@ -285,7 +287,7 @@ docker run --rm -v "${PWD}:/app" maapak validate --tasks tasks/sample20
 docker run --rm -v "${PWD}:/app" maapak gallery --tasks tasks/sample20
 docker run --rm -v "${PWD}:/app" maapak mutate --tasks tasks/sample20
 # run models (and the reader) on any task folder; a stopped run resumes where it stopped (replies are cached)
-docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak eval --tasks tasks/pilot --out results/pilot --models "nvidia/nemotron-3.5-super-vl:free"
+docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak eval --tasks tasks/pilot --out results/pilot --models "nvidia/nemotron-3.5-super-vl:free,nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 # the MAAPAK reader: score it on a task folder, or read any gauge photo (stage images go to out/read)
 docker run --rm -v "${PWD}:/app" maapak reader-eval --tasks tasks/sample20
 docker run --rm -v "${PWD}:/app" maapak read --image path/to/gauge.png --limit 8

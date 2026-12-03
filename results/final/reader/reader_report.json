@@ -9,7 +9,7 @@
       "answer": 2.875,
       "reader": 2.8774772936056174,
       "reason": "",
-      "seconds": 3.22
+      "seconds": 2.11
     },
     {
       "task_id": "gauge-read_value-d3-vintage-s01301",
@@ -20,7 +20,7 @@
       "answer": 1.075,
       "reader": 1.0751506251204814,
       "reason": "",
-      "seconds": 1.22
+      "seconds": 0.85
     },
     {
       "task_id": "gauge-dual_scale-d2-vintage-s11200",
@@ -31,7 +31,7 @@
       "answer": 5.125,
       "reader": 5.1199065467975835,
       "reason": "",
-      "seconds": 2.19
+      "seconds": 1.53
     },
     {
       "task_id": "gauge-dual_scale-d3-vintage-s11300",
@@ -42,7 +42,7 @@
       "answer": 14.375,
       "reader": 14.372429372710782,
       "reason": "",
-      "seconds": 2.1
+      "seconds": 1.51
     },
     {
       "task_id": "gauge-peak_hold-d2-vintage-s21200",
@@ -53,7 +53,7 @@
       "answer": 30.0,
       "reader": 29.996915350567967,
       "reason": "",
-      "seconds": 1.82
+      "seconds": 1.39
     },
     {
       "task_id": "gauge-peak_hold-d3-classic-s21300",
@@ -64,7 +64,7 @@
       "answer": 4.625,
       "reader": 4.625650656830503,
       "reason": "",
-      "seconds": 1.64
+      "seconds": 1.27
     },
     {
       "task_id": "gauge-offset_scale-d2-modern-s31200",
@@ -75,7 +75,7 @@
       "answer": 63.75,
       "reader": 63.756223833755925,
       "reason": "",
-      "seconds": 2.22
+      "seconds": 1.77
     },
     {
       "task_id": "gauge-offset_scale-d3-vintage-s31300",
@@ -86,7 +86,7 @@
       "answer": 2.65,
       "reader": 2.6481653228369755,
       "reason": "",
-      "seconds": 1.89
+      "seconds": 1.41
     },
     {
       "task_id": "gauge-safety_panel-d2-modern-s41200",
@@ -97,7 +97,7 @@
       "answer": "B-6",
       "reader": "B-6",
       "reason": "",
-      "seconds": 6.82
+      "seconds": 5.37
     },
     {
       "task_id": "gauge-safety_panel-d3-modern-s41300",
@@ -108,7 +108,7 @@
       "answer": "B-5",
       "reader": "B-5",
       "reason": "",
-      "seconds": 8.88
+      "seconds": 6.64
     }
   ],
   "summary": {
