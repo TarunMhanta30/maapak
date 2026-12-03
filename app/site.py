@@ -8,12 +8,15 @@ import json
 import shutil
 from pathlib import Path
 
+from factory.deploy import deploy_info
+
 from . import api, review
 
 STATIC = Path(__file__).resolve().parent / "static"
 
 
-def export(root: Path, out: Path, log=print) -> Path:
+def export(root: Path, out: Path, log=print, live_url: str | None = None) -> Path:
+    info = deploy_info(root, live_url)
     if out.exists():
         shutil.rmtree(out)
     (out / "static").mkdir(parents=True)
@@ -21,7 +24,8 @@ def export(root: Path, out: Path, log=print) -> Path:
         if f.is_file() and f.name != "index.html":
             shutil.copy2(f, out / "static" / f.name)
     page = (STATIC / "index.html").read_text(encoding="utf-8").replace(
-        "<!--STATIC-->", '<script>window.MAAPAK_STATIC=true;window.MAAPAK_BASE="../";</script>\n'
+        "<!--STATIC-->", '<script>window.MAAPAK_STATIC=true;window.MAAPAK_BASE="../";'
+                         f'window.MAAPAK_LIVE={json.dumps(info["live_url"])};</script>\n'
                          '<script src="data.js"></script>')
     (out / "index.html").write_text(page, encoding="utf-8")
     ov = api.overview(root)
@@ -50,5 +54,6 @@ def export(root: Path, out: Path, log=print) -> Path:
     (out / "data.js").write_text("window.MAAPAK_DATA = " + json.dumps(data, default=str, ensure_ascii=False) + ";\n",
                                  encoding="utf-8")
     (root / ".nojekyll").touch()
-    log(f"static site written to {out} (open {out / 'index.html'}; on GitHub Pages it is /site/)")
+    log(f"static site written to {out} (open {out / 'index.html'}; on GitHub Pages it is /site/)"
+        + (f"; it links to the live app at {info['live_url']}" if info["live_url"] else ""))
     return out

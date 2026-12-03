@@ -181,6 +181,7 @@ class OpenRouter:
         self.limits = limits            # None: fetched from the public model list before the first real call
         self.max_tokens_for = dict(max_tokens_for or {})   # per-model budgets (still capped by the provider)
         self.effort_for = dict(effort_for or {})           # per-model reasoning effort
+        self.attempts: list[dict] = []                      # settings that left replies cut off
         self.retry_log: list[dict] = []
         self.wait_turn = _gap_waiter(min_gap)
         self.lock = threading.Lock()

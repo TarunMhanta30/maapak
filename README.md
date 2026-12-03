@@ -2,7 +2,7 @@
 
 **Innodata AI Hackathon 2026 · Track 2: Visual Problem & Model Evaluation · Team: Anonymous hackers**
 
-Live page (no install): https://tarunmhanta30.github.io/maapak/ · Demo video: linked on the submission form
+Live demo (no install): https://tarunmhanta30.github.io/maapak/ · Demo video: linked on the submission form
 
 MAAPAK is a task factory for industrial analog gauges. It draws realistic pressure gauges and thermometers,
 photographed from an angle with glare on the glass, asks a question a plant operator would ask ("What does
@@ -12,7 +12,7 @@ measures the needle against the printed scale and says CHECK MANUALLY instead of
 shows all of it: read any gauge photo, see where the models fail, build a task live, check the answers by hand.
 
 > Status: the factory with its 10 checks, the MAAPAK reader, the model evaluation (pilot, reported run, hand
-> check) and the MAAPAK app are done. The deck and the video come next.
+> check) and the MAAPAK app (published on GitHub Pages and Render) are done. The deck and the video come next.
 
 ## At a glance
 
@@ -158,7 +158,8 @@ panel) and Key findings.
   provider returned HTTP 429 to every request). The reported results contain every model that answered all 10
   tasks completely (At a glance lists them). Temperature 0, reasoning effort high, max_tokens 32000; a model cut
   off at that budget is run again on every task with a larger budget and, if needed, a lower effort, recorded
-  in `run_config.json`. The prompt asks for the reading in the unit of the question and a final `ANSWER:` line.
+  in `run_config.json` (`max_tokens_by_model`, `reasoning_by_model`, `cut_off_attempts`). The prompt asks for
+  the reading in the unit of the question and a final `ANSWER:` line.
 
 ## Validation evidence
 
@@ -223,8 +224,19 @@ Every reported task is checked by a person (Tarun Mhanta) in the app's Hand chec
 ## The MAAPAK app
 
 A web app over everything above, in the design of `docs/DESIGN.md` (dark canvas, one yellow accent). It runs
-locally with the commands under Run in Docker (`maapak app`, then open http://localhost:8090), and a static copy
-(`site/`, written by `maapak site`) is published with GitHub Pages so it opens without installing anything.
+locally with the commands under Run in Docker (`maapak app`, then open http://localhost:8090). It is also
+published twice, so it opens without installing anything (the addresses are at the top of this README):
+
+- **GitHub Pages**, always on: the static copy `site/` (written by `maapak site`) with the reported results and
+  the reading MAAPAK made of every reported task.
+- **Render**, free plan (`render.yaml`): the same page served by the app in public mode (`maapak start`), which
+  also reads an uploaded photo live. The free server has 512 MB and a tenth of a CPU and sleeps after 15
+  minutes without visitors, so the first visit takes about a minute, and a reading about a minute for one dial
+  and about four for a panel (measured under the same limits; it peaked at 266 MB). Building a task (about
+  600 MB for a panel), asking a model (no key is stored on the server) and saving hand-check verdicts are off
+  there; they work in the local app.
+
+The page has four tabs:
 
 - **Read a gauge**: pick a reported gauge or upload a photo, ask a question, set a limit. MAAPAK shows the
   reading ± its uncertainty, SAFE / UNSAFE / CHECK MANUALLY, the four stages of how it read it, and, for a
@@ -251,7 +263,8 @@ docker build -t maapak .
 
 # 1. Rebuild the 10 reported tasks from their seeds, prove they are identical, then run the models on them
 #    (and the MAAPAK reader, which needs no key). Choose the models with --models: any OpenRouter model IDs,
-#    comma-separated. Results go to out/rebuild/results.
+#    comma-separated. A model that needed its own reply budget or reasoning effort in the reported run gets it
+#    again (from results/final/run_config.json). Results go to out/rebuild/results.
 docker run --rm -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak reproduce --tasks tasks/final --models "nvidia/nemotron-3.5-super-vl:free"
 
 # 2. Build, check and evaluate one brand-new task. Choose the seed with --seed (any whole number), the question
@@ -281,6 +294,10 @@ docker run --rm -v "${PWD}:/app" maapak readme
 # the MAAPAK app on http://localhost:8090 (the key is only needed to ask a model live), and its static copy
 docker run --rm -p 127.0.0.1:8090:8090 -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak app
 docker run --rm -v "${PWD}:/app" maapak site
+# the public mode that Render runs: the static copy plus live reading of an uploaded photo (no key, nothing saved)
+docker run --rm -p 127.0.0.1:8090:8090 -v "${PWD}:/app" maapak app --public
+# after deploying, link the static copy and the README to the live app (kept in configs/deploy.json)
+docker run --rm -v "${PWD}:/app" maapak site --live-url https://YOUR-SERVICE.onrender.com
 ```
 
 Free OpenRouter models allow 20 requests a minute and 50 a day per account. The client starts requests at

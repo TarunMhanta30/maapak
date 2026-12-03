@@ -199,6 +199,7 @@ def evaluate(tasks: list[dict], task_dir: Path, out: Path, models=DEFAULT_MODELS
            "max_tokens_rule": "max_tokens for every model, lowered to what its free provider accepts; a model whose "
                               "reply was cut off was run again on every task with a larger budget (max_tokens_by_model) "
                               "and, if still cut off, with a lower reasoning effort (reasoning_by_model)",
+           "cut_off_attempts": list(getattr(client, "attempts", [])),
            "rate_limits": f"free models: requests started at least {MIN_GAP_S}s apart; a busy provider is retried "
                           "at most twice; a model is skipped after two failed calls in a row; missing replies are "
                           "sent again on the next run (complete replies are cached, never re-asked)",

@@ -16,6 +16,8 @@
   readme     write the README's Pilot results, Key findings and Hand check sections from the results
   app        the MAAPAK web app on http://localhost:8090 (read a gauge, AI vs MAAPAK, task factory, hand check)
   site       write the static copy of the app to site/ (for GitHub Pages)
+  start      what the image does with no command: the public app on $PORT when a host sets it (Render),
+             otherwise this help
   check      run the organisers' Track 2 format checker on this repository
 """
 from __future__ import annotations
@@ -199,6 +201,35 @@ def _run_reader(tasks, folder: Path, out: Path):
     write(reader_evaluate(tasks, folder, log=lambda *x: None), out / "reader")
 
 
+def _reported_settings(a, models: list[str]) -> None:
+    """reproduce and fresh repeat the reported run, so a model that needed its own settings there (a larger reply
+    budget or a lower reasoning effort, see results/final/run_config.json) gets them here too, unless
+    --max-tokens-for or --effort-for is given."""
+    if a.max_tokens_for or a.effort_for:
+        return
+    f = ROOT / "results" / "final" / "run_config.json"
+    if not f.is_file():
+        return
+    cfg = json.loads(f.read_text(encoding="utf-8"))
+    tokens = {m: v for m, v in (cfg.get("max_tokens_by_model") or {}).items() if m in models}
+    efforts = {m: (v or {}).get("effort") for m, v in (cfg.get("reasoning_by_model") or {}).items()
+               if m in models and (v or {}).get("effort")}
+    a.max_tokens_for = ",".join(f"{m}={v}" for m, v in tokens.items())
+    a.effort_for = ",".join(f"{m}={v}" for m, v in efforts.items())
+    for m in sorted(set(tokens) | set(efforts)):
+        bits = ([f"max_tokens {tokens[m]}"] if m in tokens else []) + (
+            [f"reasoning effort {efforts[m]}"] if m in efforts else [])
+        print(f"  {m}: {', '.join(bits)}, as in the reported run (override with --max-tokens-for / --effort-for)")
+
+
+def _pairs(text: str, conv) -> dict:
+    out = {}
+    for item in filter(None, (x.strip() for x in text.split(","))):
+        name, _, v = item.rpartition("=")
+        out[name.strip()] = conv(v.strip())
+    return out
+
+
 def cmd_eval(a):
     from eval.client import OpenRouter
     from eval.report import markdown, write_summary
@@ -222,22 +253,24 @@ def cmd_eval(a):
     def say(msg):
         with lock:
             print(msg, flush=True)
-    def pairs(text, conv):
-        out = {}
-        for item in filter(None, (x.strip() for x in text.split(","))):
-            name, _, v = item.rpartition("=")
-            out[name.strip()] = conv(v.strip())
-        return out
     client = OpenRouter(Path(a.cache), settings, max_calls=a.max_calls, log=say,
-                        max_tokens_for=pairs(a.max_tokens_for, int), effort_for=pairs(a.effort_for, str))
+                        max_tokens_for=_pairs(a.max_tokens_for, int), effort_for=_pairs(a.effort_for, str))
     rows = evaluate(tasks, Path(a.tasks), out, models, settings, workers=a.workers, blind=a.blind,
                     allow_mock=a.allow_mock, passes=a.passes, client=client, log=say)
-    cut = [m for m in models if any(r["model"] == m and r["error"] == "length" for r in rows)]
-    if a.fallback_effort and cut and not client.stop_reason:
-        for m in cut:
-            client.effort_for[m] = a.fallback_effort
-        print(f"cut off at the token limit: {', '.join(cut)}. Running {'it' if len(cut) == 1 else 'them'} again on "
-              f"every task with reasoning effort {a.fallback_effort}:", flush=True)
+    for effort in _models(a.fallback_effort):      # e.g. "low,none": lower the effort until nothing is cut off
+        cut = {m: sum(1 for r in rows if r["model"] == m and r["error"] == "length") for m in models}
+        cut = {m: n for m, n in cut.items() if n}
+        if not cut or client.stop_reason:
+            break
+        for m, n in cut.items():
+            was = client.settings_for(m)
+            client.attempts.append({"model": m, "max_tokens": was["max_tokens"],
+                                    "effort": (was.get("reasoning") or {}).get("effort"),
+                                    "cut_off": n, "of": len(tasks), "next_effort": effort})
+            client.effort_for[m] = effort
+        print(f"cut off at the token limit: {', '.join(f'{m} ({n} of {len(tasks)})' for m, n in cut.items())}. "
+              f"Running {'it' if len(cut) == 1 else 'them'} again on every task with reasoning effort {effort}:",
+              flush=True)
         client.new_pass()
         rows = evaluate(tasks, Path(a.tasks), out, models, settings, workers=a.workers, blind=a.blind,
                         allow_mock=a.allow_mock, passes=a.passes, client=client, log=say)
@@ -310,6 +343,7 @@ def cmd_reproduce(a):
     code = 0 if same == len(tasks) else 1
     if not a.no_eval:
         a.tasks, a.out = str(out), a.results
+        _reported_settings(a, _models(a.models))
         code = max(code, cmd_eval(a))
     return code
 
@@ -338,9 +372,13 @@ def cmd_fresh(a):
     (out / "tasks" / "tasks.jsonl").write_text(json.dumps(rec, ensure_ascii=False) + "\n", encoding="utf-8")
     if a.no_eval:
         return 0
+    from eval.client import OpenRouter
     settings = {"temperature": 0, "max_tokens": a.max_tokens, "reasoning": {"effort": a.effort}}
-    evaluate([rec], out / "tasks", out / "results", _models(a.models), settings, cache_dir=Path(a.cache),
-             workers=a.workers, allow_mock=True, max_calls=a.max_calls, passes=a.passes)
+    _reported_settings(a, _models(a.models))
+    client = OpenRouter(Path(a.cache), settings, max_calls=a.max_calls, log=lambda m: print(m, flush=True),
+                        max_tokens_for=_pairs(a.max_tokens_for, int), effort_for=_pairs(a.effort_for, str))
+    evaluate([rec], out / "tasks", out / "results", _models(a.models), settings, workers=a.workers, allow_mock=True,
+             passes=a.passes, client=client)
     if not a.no_reader:
         _run_reader([rec], out / "tasks", out / "results")
     s = write_summary(out / "results", f"Fresh task {rec['task_id']}")
@@ -361,15 +399,42 @@ def cmd_readme(a):
     return 0
 
 
+def _port(default: int) -> int:
+    try:
+        return int(os.environ.get("PORT") or default)
+    except ValueError:
+        return default
+
+
+def _public_env() -> bool:
+    return os.environ.get("MAAPAK_PUBLIC", "").strip().lower() in ("1", "true", "yes")
+
+
 def cmd_app(a):
     from app.server import serve
-    serve(ROOT, port=a.port)
+    serve(ROOT, port=a.port if a.port else _port(8090), public=a.public or _public_env())
+    return 0
+
+
+def cmd_start(a):
+    """The image's default command. A host that runs the image as a web service (Render sets PORT; render.yaml
+    also sets MAAPAK_PUBLIC=1) gets the public app; `docker run --rm maapak` with nothing else gets the help."""
+    if os.environ.get("PORT") or _public_env():
+        from app.server import serve
+        serve(ROOT, port=_port(10000), public=True)
+        return 0
+    print(__doc__)
+    print("Nothing to start: give a command (see above), e.g. docker run --rm -v \"${PWD}:/app\" maapak readme")
     return 0
 
 
 def cmd_site(a):
     from app.site import export
-    export(ROOT, ROOT / a.out)
+    try:
+        export(ROOT, ROOT / a.out, live_url=a.live_url)
+    except ValueError as e:   # a mistyped --live-url: say so, change nothing
+        print(f"site not written: {e}")
+        return 2
     return 0
 
 
@@ -400,7 +465,8 @@ def main(argv=None):
                             "stay cached)")
         p.add_argument("--effort-for", default="", help="per-model reasoning effort, e.g. \"vendor/model:free=medium\"")
         p.add_argument("--fallback-effort", default="",
-                       help="if a model's reply is cut off, run that model again on every task with this effort")
+                       help="if a model's reply is cut off, run that model again on every task with this reasoning "
+                            "effort; a list (\"low,none\") is tried in order until no reply is cut off")
         p.add_argument("--max-tokens-for", default="",
                        help="per-model reply budgets, e.g. \"vendor/model:free=65536,other/model=16000\" (still "
                             "capped by what the provider accepts)")
@@ -478,10 +544,18 @@ def main(argv=None):
     p.add_argument("--root", default=None)
     p.set_defaults(fn=cmd_readme)
     p = sub.add_parser("app", help="the MAAPAK web app (docker run -p 127.0.0.1:8090:8090 ...)")
-    p.add_argument("--port", type=int, default=8090)
+    p.add_argument("--port", type=int, default=None, help="port (default $PORT, else 8090)")
+    p.add_argument("--public", action="store_true",
+                   help="public mode (as hosted): reads uploaded photos, shows the reported results; building "
+                        "tasks, asking models and saving verdicts are off")
     p.set_defaults(fn=cmd_app)
+    p = sub.add_parser("start", help="default command of the image: the public app on $PORT (Render), else help")
+    p.set_defaults(fn=cmd_start)
     p = sub.add_parser("site", help="static copy of the app for GitHub Pages")
     p.add_argument("--out", default="site")
+    p.add_argument("--live-url", default=None,
+                   help="address of the hosted app (Render), linked from the static copy and the README; saved "
+                        "in configs/deploy.json, so later runs keep it")
     p.set_defaults(fn=cmd_site)
     p = sub.add_parser("check", help="run the organisers' format checker")
     p.add_argument("target", nargs="?", default=str(ROOT))

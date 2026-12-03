@@ -70,7 +70,8 @@ def pilot_section(s: dict, panel: dict | None = None) -> str:
         solved = s["per_template"].get("safety_panel", {}).get(m0, [0, 0])
         L += ["", "What the pilot showed, and what we changed because of it:", "",
               f"- **Reading between the printed numbers is the weakness.** {near} of the {_wrong(s, m0)} wrong "
-              f"answers of `{short(m0)}` were the printed number nearest the needle. No change was needed: every "
+              f"answers of `{short(m0)}` {'was' if near == 1 else 'were'} the printed number nearest the needle. No "
+              f"change was needed: every "
               f"numeric needle already sits at least one tolerance away from every printed number.",
               f"- **Camera angle and glare did not decide it.** {_frac(lv.get('1', {}).get(m0))} correct straight "
               f"on (level 1) against {_frac(lv.get('3', {}).get(m0))} at 24-36° tilt with glare (level 3). The "
@@ -110,13 +111,14 @@ def findings_section(s: dict, pilot: dict | None, name=None) -> str:
         if (s.get("max_tokens_by_model") or {}).get(m):
             bits.append(f"max_tokens {s['max_tokens_by_model'][m]}")
         if (s.get("reasoning_by_model") or {}).get(m):
-            bits.append(f"reasoning effort {s['reasoning_by_model'][m].get('effort')}")
+            e = s["reasoning_by_model"][m].get("effort")
+            bits.append("reasoning off (effort none)" if e == "none" else f"reasoning effort {e}")
         if bits:
             per.append(f"{name(m)}: {', '.join(bits)}")
     settings = (f"temperature 0, max_tokens {s['settings']['max_tokens']}, reasoning effort "
                 f"{(s['settings'].get('reasoning') or {}).get('effort')}" + (
-                    f" ({'; '.join(per)}: its replies were cut off at the default budget, so all its tasks were run "
-                    f"again)" if per else ""))
+                    f" ({'; '.join(per)}: {'its' if len(per) == 1 else 'their'} replies were cut off at the default "
+                    f"settings, so every task was run again with these)" if per else ""))
     L = [f"Measured on the {s['n_tasks']} reported tasks (`results/final`, generator 1.1.0, {settings}, run "
          f"{s.get('date_utc')} UTC) with {len(ok)} free vision models. Every table is in `results/final/summary.md`; "
          f"every raw reply is in `results/final/raw/`.", ""]
@@ -139,7 +141,8 @@ def findings_section(s: dict, pilot: dict | None, name=None) -> str:
         head2 = ("They get near the needle, but not to the last small division." if close
                  else "They do not read between the printed numbers." if near * 3 >= wrong_num
                  else "Their numeric readings miss by whole divisions.")
-        parts = [f"{near} of the {wrong_num} wrong numeric answers were the printed number nearest the needle."]
+        parts = [f"{near} of the {wrong_num} wrong numeric answers {'was' if near == 1 else 'were'} the printed number "
+                 f"nearest the needle."]
         if close:
             parts.append("Within one small division of the true reading: " + ", ".join(
                 f"{name(m)} {_frac(wd[m]['1'])}" for m in close) + "; within the tolerance (half a division): " +
@@ -251,6 +254,10 @@ def update(root: Path, log=print) -> list[str]:
     readme = root / "README.md"
     text = readme.read_text(encoding="utf-8")
     done = []
+    from .deploy import deploy_info, live_line
+    text, k = re.subn(r"(?m)^Live (?:page|demo)\b.*$", lambda _: live_line(deploy_info(root)), text, count=1)
+    if k:
+        done.append("Live links")
     pilot = final = None
     if (root / "results/pilot/analysis.csv").exists():
         pilot = write_summary(root / "results/pilot", "Pilot")

@@ -2,6 +2,9 @@
    same data from JSON files written by `python -m factory site`. */
 "use strict";
 const STATIC = !!window.MAAPAK_STATIC;
+const HOSTED = STATIC && !!window.MAAPAK_HOSTED;   /* the static copy served by the public app: uploads are read live */
+const LIVE_URL = window.MAAPAK_LIVE || "";          /* address of the public app, linked from the GitHub Pages copy */
+const MAX_MB = HOSTED ? 9 : 22;                      /* largest photo the server takes */
 const BASE = STATIC ? (window.MAAPAK_BASE || "../") : "/files/";
 const COLORS = ["#e6e6e6", "#888888", "#3b82f6", "#f59e0b", "#a78bfa"];
 const READER_COLOR = "#faff69";
@@ -37,7 +40,11 @@ function serverDown() {
 async function req(url, opts = {}) {
   let r;
   try { r = await fetch(url, { cache: "no-store", ...opts }); }
-  catch (e) { if (!STATIC) serverDown(); throw new Error("Cannot reach the MAAPAK server (was it stopped?)"); }
+  catch (e) {
+    if (!STATIC) serverDown();
+    throw new Error(HOSTED ? "The free server did not answer. It sleeps after 15 minutes without visitors and takes about a minute to wake: try again."
+      : "Cannot reach the MAAPAK server (was it stopped?)");
+  }
   const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
   if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
   return j;
@@ -53,7 +60,8 @@ const api = {
   overview: () => STATIC ? Promise.resolve(copy(D.overview)) : getJSON("/api/overview"),
   review: () => STATIC ? Promise.resolve(copy(D.review)) : getJSON("/api/review"),
   read: (body, task) => STATIC ? (task && D.reads[task.task_id] ? Promise.resolve(copy(D.reads[task.task_id]))
-    : Promise.reject(new Error("This public page has readings for the reported tasks only; run the local app for others.")))
+    : HOSTED ? postJSON("/api/read", body)
+    : Promise.reject(new Error("This page has readings for the reported tasks only; run the local app for others.")))
     : postJSON("/api/read", body),
   build: (body) => postJSON("/api/build", body),
   ask: (body) => postJSON("/api/ask", body),
@@ -102,13 +110,19 @@ function renderSamples() {
   const tasks = S.o.tasks;
   let h = tasks.map((t, i) => `<button class="sample" data-i="${i}" title="${esc(t.type_name)} · level ${t.level}">
       <img src="${img(t.image)}" alt="" loading="lazy"><span class="tag">${esc(SHORT[t.type] || t.type)} L${t.level}</span></button>`).join("");
-  if (!STATIC) h += `<button class="sample up" id="up-tile"><span><b>+</b>Upload a photo</span></button>`;
+  const upload = !STATIC || HOSTED;
+  if (upload) h += `<button class="sample up" id="up-tile"><span><b>+</b>Upload a photo</span></button>`;
   $("#samples").innerHTML = h;
   document.querySelectorAll(".sample[data-i]").forEach((b) => b.addEventListener("click", () => pickTask(+b.dataset.i)));
-  if (!STATIC) $("#up-tile").addEventListener("click", () => $("#file").click());
-  $("#read-note").textContent = STATIC
-    ? "This public page shows the reading made for each reported task. Uploading your own photo, asking your own question and building new tasks work in the local app (README → Run in Docker)."
-    : "Photos of real gauges work too: straight on or tilted. MAAPAK answers only when the reading is certain.";
+  if (upload) $("#up-tile").addEventListener("click", () => $("#file").click());
+  const local = "Building new tasks and asking a model work in the local app (README → Run in Docker).";
+  $("#read-note").innerHTML = !STATIC
+    ? "Photos of real gauges work too: straight on or tilted. MAAPAK answers only when the reading is certain."
+    : HOSTED
+      ? `Upload a photo of a gauge (${MAX_MB} MB at most) to read it live on this free server. It has a tenth of a CPU, so one dial takes about a minute and a panel of three about four minutes. The reported gauges show the readings made when this page was written. ${local}`
+      : LIVE_URL
+        ? `This page shows the reading made for each reported task. To read your own photo, <a href="${esc(LIVE_URL)}" target="_blank" rel="noopener">open the live app</a> (a free server: the first visit wakes it in about a minute). ${local}`
+        : `This page shows the reading made for each reported task. Uploading your own photo, ${local.charAt(0).toLowerCase() + local.slice(1)}`;
 }
 function pickTask(i) {
   const t = S.o.tasks[i];
@@ -122,6 +136,11 @@ function pickTask(i) {
 }
 $("#file").addEventListener("change", (e) => {
   const f = e.target.files[0]; if (!f) return;
+  e.target.value = "";   /* the same photo can be chosen again */
+  if (f.size > MAX_MB * 1048576) {
+    $("#read-out").innerHTML = `<div class="card result-in"><span class="pill bad">too large</span><p>This photo is ${(f.size / 1048576).toFixed(1)} MB; ${MAX_MB} MB at most here. Make it smaller and try again.</p></div>`;
+    return;
+  }
   const rd = new FileReader();
   rd.onload = () => {
     S.sel = { kind: "upload", dataURL: rd.result, name: f.name };
@@ -175,7 +194,7 @@ function renderRead(res, sel) {
   const reads = (res.readings || []).filter((r) => r.ok).map((r) => `<span class="chip">dial ${r.dial} · ${esc(r.pointer)} on ${esc(r.scale)} scale: ${num(r.value)} ± ${num(r.pm)}</span>`).join("");
   const plates = (res.plates || []).map((p) => `<span class="chip">dial ${p.dial} plate: ${esc(p.tag)} · max ${num(p.max)}</span>`).join("");
   $("#read-out").innerHTML = `<div class="card result-in">
-    <div class="row" style="justify-content:space-between"><span class="pill ${answered ? "y" : "warn"}">${answered ? "MAAPAK reads" : "Not certain"}</span><span class="muted mono">${num(res.seconds, 1)} s on this machine</span></div>
+    <div class="row" style="justify-content:space-between"><span class="pill ${answered ? "y" : "warn"}">${answered ? "MAAPAK reads" : "Not certain"}</span><span class="muted mono">${num(res.seconds, 1)} s ${!STATIC ? "on this machine" : sel.kind === "task" ? "when this page was written" : "on the free server"}</span></div>
     <div style="margin-top:16px">${head}</div>${verdict}
     <div style="margin-top:14px">${reads}${plates}</div>
     ${vs}
@@ -207,16 +226,20 @@ $("#go-read").addEventListener("click", async () => {
 });
 function readingSteps() {
   const names = ["Finding the dial", "Removing the camera tilt", "Reading the printed numbers", "Measuring the needle", "Answering the question"];
-  $("#read-out").innerHTML = `<div class="card result-in"><div class="label">MAAPAK is reading the dial</div><ul class="steps">${names.map((n) => `<li>${n}</li>`).join("")}</ul></div>`;
+  $("#read-out").innerHTML = `<div class="card result-in"><div class="label">MAAPAK is reading the dial <span class="mono" id="read-clock"></span></div><ul class="steps">${names.map((n) => `<li>${n}</li>`).join("")}</ul></div>`;
   const lis = [...document.querySelectorAll("#read-out .steps li")];
   let i = 0;
   const show = () => lis.forEach((li, j) => { li.classList.toggle("done", j < i); li.classList.toggle("on", j === i); });
   show();
   const t0 = Date.now(), timer = setInterval(() => { i = Math.min(i + 1, lis.length - 1); show(); }, 420);
+  const clock = setInterval(() => {   /* a long reading (the free server) shows that it is still going */
+    const c = $("#read-clock"), s = Math.round((Date.now() - t0) / 1000);
+    if (c && s >= 3) c.textContent = `· ${s} s`;
+  }, 1000);
   return async () => {           /* let the steps finish so the result never flashes in */
     const left = 5 * 420 - (Date.now() - t0);
     if (left > 0 && !REDUCED) await sleep(Math.min(left, STATIC ? 1300 : 600));
-    clearInterval(timer); i = lis.length; show();
+    clearInterval(timer); clearInterval(clock); i = lis.length; show();
   };
 }
 $("#go-ask").addEventListener("click", async () => {

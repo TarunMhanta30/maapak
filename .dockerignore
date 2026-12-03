@@ -1,0 +1,13 @@
+# Not needed inside the image (the README's commands mount the repository with -v "${PWD}:/app" anyway)
+.git
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.venv
+venv
+.env
+.env.*
+out
+results/cache
+tasks/sample20
+*.zip

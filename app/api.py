@@ -88,8 +88,17 @@ def overview(root: Path = ROOT) -> dict:
 
 
 # ---- reading --------------------------------------------------------------------------------------------------
+MAX_PIXELS = 60_000_000   # larger uploads are refused before they are decoded
+
+
 def load_rgb(raw: bytes) -> np.ndarray:
     img = Image.open(io.BytesIO(raw))
+    w, h = img.size
+    if w * h > MAX_PIXELS:
+        raise ValueError(f"the image is {w}x{h} pixels; {MAX_PIXELS // 1_000_000} megapixels at most")
+    if max(w, h) > 1600:   # JPEGs decode straight at a reduced size (less memory on a small server)
+        k = 1600 / max(w, h)
+        img.draft("RGB", (round(w * k), round(h * k)))
     try:
         img = ImageOps.exif_transpose(img)
     except Exception:  # noqa: BLE001  (a broken EXIF block is not a reason to refuse the photo)

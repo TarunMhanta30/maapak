@@ -1,0 +1,21 @@
+# Render Blueprint (render.com, free plan, no card): the MAAPAK app in public mode, built from ./Dockerfile.
+# The image's default command (`start`) sees the PORT that Render sets and serves the static copy of the app
+# (site/) with live reading of uploaded photos. The free plan has 512 MB and a tenth of a CPU and sleeps after
+# 15 minutes without visitors (about a minute to wake), so building tasks, asking models and saving verdicts
+# stay in the local app. No key or other secret is stored on the server.
+services:
+  - type: web
+    name: maapak
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: MAAPAK_PUBLIC
+        value: "1"
+      - key: MALLOC_ARENA_MAX
+        value: "2"
+      - key: OMP_THREAD_LIMIT
+        value: "1"
