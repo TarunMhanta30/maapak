@@ -13,6 +13,7 @@
   },
   "max_tokens_by_model": {},
   "blind": false,
+  "reasoning_by_model": {},
   "date_utc": "2026-12-02 10:21",
   "per_model": {
     "nvidia/nemotron-3.5-super-vl:free": {

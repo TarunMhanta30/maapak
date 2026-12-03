@@ -1,1 +1,23 @@
-[]
+[
+ {
+  "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+  "kind": "busy",
+  "status": -1,
+  "error": "HTTP -1: {\"message\": \"ChunkedEncodingError: Response ended prematurely\"}",
+  "time_utc": "2026-12-03 04:27:04"
+ },
+ {
+  "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+  "kind": "busy",
+  "status": -1,
+  "error": "HTTP -1: {\"message\": \"ChunkedEncodingError: Response ended prematurely\"}",
+  "time_utc": "2026-12-03 04:27:06"
+ },
+ {
+  "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+  "kind": "busy",
+  "status": -1,
+  "error": "HTTP -1: {\"message\": \"SSLError: HTTPSConnectionPool(host='openrouter.ai', port=443): Max retries exceeded with url: /api/v1/chat/completions (Caused by SSLError(SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protoco",
+  "time_utc": "2026-12-03 04:27:47"
+ }
+]

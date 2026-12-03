@@ -167,7 +167,7 @@ class OpenRouter:
     def __init__(self, cache_dir: Path, settings: dict | None = None, timeout: float = 1800.0,
                  max_tries: int = BUSY_TRIES, skip_after: int = SKIP_AFTER, min_gap: float = MIN_GAP_S,
                  max_calls: int | None = None, log=print, sleep=time.sleep, post=None, limits: dict | None = None,
-                 max_tokens_for: dict | None = None):
+                 max_tokens_for: dict | None = None, effort_for: dict | None = None):
         self.cache = Path(cache_dir)
         self.cache.mkdir(parents=True, exist_ok=True)
         self.settings = dict(settings or SETTINGS)
@@ -180,6 +180,7 @@ class OpenRouter:
         self.post = post or requests.post
         self.limits = limits            # None: fetched from the public model list before the first real call
         self.max_tokens_for = dict(max_tokens_for or {})   # per-model budgets (still capped by the provider)
+        self.effort_for = dict(effort_for or {})           # per-model reasoning effort
         self.retry_log: list[dict] = []
         self.wait_turn = _gap_waiter(min_gap)
         self.lock = threading.Lock()
@@ -206,10 +207,17 @@ class OpenRouter:
                 self.log(f"    (could not read the public model list: {type(e).__name__}; max_tokens left as set)")
                 self.limits = {}
 
-    def settings_for(self, model: str) -> dict:
+    def requested(self, model: str) -> dict:
+        """The settings asked for this model, before the provider's cap."""
         s = dict(self.settings)
         if model in self.max_tokens_for:
             s["max_tokens"] = int(self.max_tokens_for[model])
+        if model in self.effort_for:
+            s["reasoning"] = {"effort": self.effort_for[model]}
+        return s
+
+    def settings_for(self, model: str) -> dict:
+        s = self.requested(model)
         cap = (self.limits or {}).get(model)
         if cap and s.get("max_tokens", 0) > cap:
             s["max_tokens"] = cap
@@ -220,7 +228,8 @@ class OpenRouter:
 
     def cached_reply(self, model: str, prompt: str, png: bytes | None) -> dict | None:
         img_sha = hashlib.sha256(png).hexdigest() if png else None
-        for s in ([self.settings_for(model)] if self.limits is not None else []) + [self.settings]:
+        # only replies made with this model's own settings count: a per-model budget or effort is a different run
+        for s in ([self.settings_for(model)] if self.limits is not None else []) + [self.requested(model)]:
             p = self._path(model, prompt, img_sha, s)
             if p.exists():
                 out = json.loads(p.read_text(encoding="utf-8"))
@@ -260,7 +269,7 @@ class OpenRouter:
         body = {"model": model, "messages": [{"role": "user", "content": content}], **settings,
                 "usage": {"include": True}}
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                   "HTTP-Referer": "https://github.com/TarunMhanta30/jaal", "X-Title": "MAAPAK gauge benchmark"}
+                   "HTTP-Referer": "https://github.com/TarunMhanta30/maapak", "X-Title": "MAAPAK gauge benchmark"}
         busy, minute_waits, last = 0, 0, ""
         while True:
             with self.lock:

@@ -97,6 +97,7 @@ def summarise(results: Path) -> dict:
     out = {"models": models, "n_tasks": cfg["n_tasks"], "settings": {k: cfg.get(k) for k in
                                                                     ("temperature", "max_tokens", "reasoning")},
            "max_tokens_by_model": cfg.get("max_tokens_by_model") or {}, "blind": cfg.get("blind", False),
+           "reasoning_by_model": cfg.get("reasoning_by_model") or {},
            "date_utc": cfg.get("date_utc"), "per_model": {}, "per_template": defaultdict(dict),
            "per_level": defaultdict(dict), "failure_modes": {}, "unsafe_misses": {},
            "per_task": defaultdict(dict), "complete": True}
@@ -188,9 +189,10 @@ def _name(m: str) -> str:
 def markdown(s: dict, title: str = "Results") -> str:
     models, cols = s["models"], _cols(s)
     caps = ", ".join(f"`{short(m)}` {v}" for m, v in (s.get("max_tokens_by_model") or {}).items())
+    efforts = "".join(f" (`{short(m)}`: {json.dumps(v)})" for m, v in (s.get("reasoning_by_model") or {}).items())
     L = [f"# {title}", "", f"Models: {', '.join(f'`{m}`' for m in models)}. Settings: temperature "
          f"{s['settings']['temperature']}, max_tokens {s['settings']['max_tokens']}"
-         f"{f' ({caps})' if caps else ''}, reasoning {json.dumps(s['settings']['reasoning'])}"
+         f"{f' ({caps})' if caps else ''}, reasoning {json.dumps(s['settings']['reasoning'])}{efforts}"
          f"{', image withheld (blind baseline)' if s.get('blind') else ''}. Run (UTC): {s.get('date_utc')}.", ""]
     L += ["| Model | Correct | Accuracy | 95% CI (Wilson) | Incomplete replies |", "|---|---|---|---|---|"]
     for m in models:

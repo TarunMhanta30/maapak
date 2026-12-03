@@ -194,8 +194,11 @@ def evaluate(tasks: list[dict], task_dir: Path, out: Path, models=DEFAULT_MODELS
     by_model = {m: client.settings_for(m)["max_tokens"] for m in real}
     cfg = {"models": list(models), "endpoint": ENDPOINT, **settings, "blind": blind,
            "max_tokens_by_model": {m: v for m, v in by_model.items() if v != settings.get("max_tokens")},
+           "reasoning_by_model": {m: client.settings_for(m).get("reasoning") for m in real
+                                  if client.settings_for(m).get("reasoning") != settings.get("reasoning")},
            "max_tokens_rule": "max_tokens for every model, lowered to what its free provider accepts; a model whose "
-                              "reply was cut off was run again on every task with a larger budget (max_tokens_by_model)",
+                              "reply was cut off was run again on every task with a larger budget (max_tokens_by_model) "
+                              "and, if still cut off, with a lower reasoning effort (reasoning_by_model)",
            "rate_limits": f"free models: requests started at least {MIN_GAP_S}s apart; a busy provider is retried "
                           "at most twice; a model is skipped after two failed calls in a row; missing replies are "
                           "sent again on the next run (complete replies are cached, never re-asked)",

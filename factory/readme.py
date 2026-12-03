@@ -104,7 +104,20 @@ def findings_section(s: dict, pilot: dict | None, name=None) -> str:
     scores = ", ".join(f"{name(m)} {s['per_model'][m]['correct']}/{n} (95% CI {s['per_model'][m]['ci95'][0]:.0%}-"
                        f"{s['per_model'][m]['ci95'][1]:.0%})" for m in ok)
     r = s.get("reader")
-    L = [f"Measured on the {s['n_tasks']} reported tasks (`results/final`, generator 1.1.0, temperature 0, run "
+    per = []
+    for m in ok:
+        bits = []
+        if (s.get("max_tokens_by_model") or {}).get(m):
+            bits.append(f"max_tokens {s['max_tokens_by_model'][m]}")
+        if (s.get("reasoning_by_model") or {}).get(m):
+            bits.append(f"reasoning effort {s['reasoning_by_model'][m].get('effort')}")
+        if bits:
+            per.append(f"{name(m)}: {', '.join(bits)}")
+    settings = (f"temperature 0, max_tokens {s['settings']['max_tokens']}, reasoning effort "
+                f"{(s['settings'].get('reasoning') or {}).get('effort')}" + (
+                    f" ({'; '.join(per)}: its replies were cut off at the default budget, so all its tasks were run "
+                    f"again)" if per else ""))
+    L = [f"Measured on the {s['n_tasks']} reported tasks (`results/final`, generator 1.1.0, {settings}, run "
          f"{s.get('date_utc')} UTC) with {len(ok)} free vision models. Every table is in `results/final/summary.md`; "
          f"every raw reply is in `results/final/raw/`.", ""]
     top = s["per_model"][best]["correct"]

@@ -152,3 +152,13 @@ def test_per_model_budget_is_used_and_capped(tmp_path):
     c.call("m/a:free", "q", b"png")
     c.call("m/b:free", "q", b"png")
     assert [x["max_tokens"] for x in sent] == [65536, 16384]
+
+
+def test_a_per_model_budget_or_effort_never_reuses_a_reply_made_with_other_settings(tmp_path):
+    first, sent = client(tmp_path, [OK])
+    first.call("m/a:free", "q", b"png")                       # cached with the base settings
+    again, sent2 = client(tmp_path, [OK, OK], max_tokens_for={"m/a:free": 65536})
+    again.limits = None                                       # as at the start of a real run
+    assert not again.call("m/a:free", "q", b"png")["_cached"] and len(sent2) == 1
+    third, sent3 = client(tmp_path, [OK], max_tokens_for={"m/a:free": 65536}, effort_for={"m/a:free": "medium"})
+    assert not third.call("m/a:free", "q", b"png")["_cached"] and sent3[0]["reasoning"] == {"effort": "medium"}

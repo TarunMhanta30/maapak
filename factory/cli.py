@@ -222,13 +222,25 @@ def cmd_eval(a):
     def say(msg):
         with lock:
             print(msg, flush=True)
-    per_model = {}
-    for item in filter(None, (x.strip() for x in a.max_tokens_for.split(","))):
-        name, _, n = item.rpartition("=")
-        per_model[name.strip()] = int(n)
-    client = OpenRouter(Path(a.cache), settings, max_calls=a.max_calls, log=say, max_tokens_for=per_model)
+    def pairs(text, conv):
+        out = {}
+        for item in filter(None, (x.strip() for x in text.split(","))):
+            name, _, v = item.rpartition("=")
+            out[name.strip()] = conv(v.strip())
+        return out
+    client = OpenRouter(Path(a.cache), settings, max_calls=a.max_calls, log=say,
+                        max_tokens_for=pairs(a.max_tokens_for, int), effort_for=pairs(a.effort_for, str))
     rows = evaluate(tasks, Path(a.tasks), out, models, settings, workers=a.workers, blind=a.blind,
                     allow_mock=a.allow_mock, passes=a.passes, client=client, log=say)
+    cut = [m for m in models if any(r["model"] == m and r["error"] == "length" for r in rows)]
+    if a.fallback_effort and cut and not client.stop_reason:
+        for m in cut:
+            client.effort_for[m] = a.fallback_effort
+        print(f"cut off at the token limit: {', '.join(cut)}. Running {'it' if len(cut) == 1 else 'them'} again on "
+              f"every task with reasoning effort {a.fallback_effort}:", flush=True)
+        client.new_pass()
+        rows = evaluate(tasks, Path(a.tasks), out, models, settings, workers=a.workers, blind=a.blind,
+                        allow_mock=a.allow_mock, passes=a.passes, client=client, log=say)
     bad = [m for m in models if any(r["model"] == m and (r["status"] != "ok" or r["error"]) for r in rows)]
     keep = [m for m in models if m not in bad]
     if a.drop_incomplete and bad and keep:
@@ -386,6 +398,9 @@ def main(argv=None):
         p.add_argument("--drop-incomplete", action="store_true",
                        help="after the run, keep only the models that answered every task completely (the others "
                             "stay cached)")
+        p.add_argument("--effort-for", default="", help="per-model reasoning effort, e.g. \"vendor/model:free=medium\"")
+        p.add_argument("--fallback-effort", default="",
+                       help="if a model's reply is cut off, run that model again on every task with this effort")
         p.add_argument("--max-tokens-for", default="",
                        help="per-model reply budgets, e.g. \"vendor/model:free=65536,other/model=16000\" (still "
                             "capped by what the provider accepts)")

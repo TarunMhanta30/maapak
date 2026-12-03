@@ -2,6 +2,8 @@
 
 **Innodata AI Hackathon 2026 · Track 2: Visual Problem & Model Evaluation · Team: Anonymous hackers**
 
+Live page (no install): https://tarunmhanta30.github.io/maapak/ · Demo video: linked on the submission form
+
 MAAPAK is a task factory for industrial analog gauges. It draws realistic pressure gauges and thermometers,
 photographed from an angle with glare on the glass, asks a question a plant operator would ask ("What does
 PI-204 read?", "Which boiler is above its maximum?"), and proves the answer before a single pixel is drawn.
@@ -129,6 +131,48 @@ misreadings it sets as traps (computed with the answer), so each wrong answer ca
 the models fail was measured: see Pilot results (which also led to the one generator change, a harder safety
 panel) and Key findings.
 
+## Design decisions, assumptions and model choices
+
+- **Data first.** Every task is a JSON spec (scales, needles, plates, camera, effects). The answer and every
+  trap are computed from it before anything is drawn, and the image is a pure function of it: re-rendering the
+  stored data reproduces the PNG pixel for pixel (`data_first`).
+- **One camera, exact geometry.** Every line, tick and glyph is sent through a single plane-to-image homography,
+  so a tilted gauge is exact perspective, not a warped picture. That is what lets the reader undo the tilt
+  exactly, and lets the checks measure fairness at the size a model sees (768 px on the short side).
+- **Fair by construction.** Assumptions every reported task meets: numbers legible to OCR at model size, ticks at
+  least 4.5 px apart, glare below 0.3 over anything the answer needs, tilt at most 40°, the needle at least one
+  tolerance from any printed number, a tolerance of half a small division stated in the question, and on a panel
+  every boiler at least one small division from its limit. A task that misses any of them is rejected and
+  logged, never repaired by hand.
+- **Task variation.** Five question types that each test a different reading skill (interpolating between
+  numbers; choosing a scale by unit; choosing a pointer; a scale that starts below zero; comparing values across
+  gauges with different ranges), three levels of camera tilt, glare, blur and noise, four dial styles (one held
+  out of all tuning), and seeds for ranges, needle positions, labels, equipment names and backgrounds. Each type
+  sets its own traps, so variation is in what has to be read, not only in how it looks.
+- **An independent second reader.** The MAAPAK reader is classical computer vision (no trained model): it gets
+  only the PNG and the question, shares no code with the renderer, and abstains when its uncertainty exceeds the
+  tolerance. It is both the 10th check and the practical solution the benchmark motivates.
+- **Model choices.** Free OpenRouter vision models only (no budget). We tried the four free models that take an
+  image: `nvidia/nemotron-3.5-super-vl:free`, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`,
+  `google/gemma-4-26b-a4b-it:free` and `google/gemma-4-31b-it:free` (the Gemma models never answered: their free
+  provider returned HTTP 429 to every request). The reported results contain every model that answered all 10
+  tasks completely (At a glance lists them). Temperature 0, reasoning effort high, max_tokens 32000; a model cut
+  off at that budget is run again on every task with a larger budget and, if needed, a lower effort, recorded
+  in `run_config.json`. The prompt asks for the reading in the unit of the question and a final `ANSWER:` line.
+
+## Validation evidence
+
+- Checks: every task's 10 check results are in `tasks/<set>/checks/`; `generation_log.json` and `rejected.jsonl`
+  list what was built, what was rejected and why (`tasks/final`, `tasks/pilot`).
+- Mutation testing: `tasks/final/mutation_report.json` (11 kinds of deliberate break; every one must be caught).
+- The reader: `results/final/reader/` and `results/pilot/reader/` (right, wrong, CHECK MANUALLY per task),
+  `results/pilot/panel_check/` (the 1.1.0 panels).
+- Models: `results/final/responses.csv`, every raw reply in `results/final/raw/`, failed attempts and retries in
+  `results/final/retries.json`, settings in `run_config.json`, tables in `summary.md`.
+- Failure cases: the per-task table in `results/final/summary.md` names the trap each wrong answer fell into.
+- Manual fixes: none (see Manual interventions); the hand check records a verdict and changes nothing.
+- Tests: `pytest` (in Docker: `docker run --rm -v "${PWD}:/app" --entrypoint python maapak -m pytest -q`).
+
 ## Pilot results
 
 The pilot ran before the reported set was built: `configs/pilot.json`, 10 tasks (every question type at level 1 and level 3, on seeds the reported set does not use), generator 1.0.0, temperature 0, run 2026-12-02 10:21 UTC. Results: `results/pilot/` (summary, raw replies, retries).
@@ -149,7 +193,7 @@ What the pilot showed, and what we changed because of it:
 
 ## Key findings
 
-Measured on the 10 reported tasks (`results/final`, generator 1.1.0, temperature 0, run 2026-12-02 15:07 UTC) with 1 free vision models. Every table is in `results/final/summary.md`; every raw reply is in `results/final/raw/`.
+Measured on the 10 reported tasks (`results/final`, generator 1.1.0, temperature 0, max_tokens 32000, reasoning effort high, run 2026-12-03 04:33 UTC) with 1 free vision models. Every table is in `results/final/summary.md`; every raw reply is in `results/final/raw/`.
 
 1. **Free vision models cannot be trusted to read a gauge.** Correct answers: `nemotron-3.5-super-vl:free` 3/10 (95% CI 11%-60%). The MAAPAK reader, which measures the needle angle against the printed scale, read 10/10 correctly and was confidently wrong 0 times (it said CHECK MANUALLY 0 times).
 2. **They get near the needle, but not to the last small division.** 4 of the 7 wrong numeric answers were the printed number nearest the needle. Within one small division of the true reading: `nemotron-3.5-super-vl:free` 5/8; within the tolerance (half a division): `nemotron-3.5-super-vl:free` 1/8. A wrong reading missed by a median of `nemotron-3.5-super-vl:free` 1.0 small divisions.
@@ -161,20 +205,20 @@ Measured on the 10 reported tasks (`results/final`, generator 1.1.0, temperature
 
 ## Hand check
 
-Every reported task is checked by a person (not done yet) in the app's Hand check tab: the person compared the reference answer with the image and with zoomed views of the needle tip, the printed numbers on either side of it and, on panels, each boiler's plate, then marks the reference as matching the picture or not. Verdicts are saved with the time to `tasks/final/hand_check.json`. 0 of 10 references match the picture; 10 not checked yet.
+Every reported task is checked by a person (Tarun Mhanta) in the app's Hand check tab: the person compared the reference answer with the image and with zoomed views of the needle tip, the printed numbers on either side of it and, on panels, each boiler's plate, then marks the reference as matching the picture or not. Verdicts are saved with the time to `tasks/final/hand_check.json`. 10 of 10 references match the picture.
 
 | Task | Reference | Hand check | Checked by | Note |
 |---|---|---|---|---|
-| `gauge-read_value-d2-classic-s01200` | 2.875 ± 0.25 kg/cm² | not checked yet | | |
-| `gauge-read_value-d3-vintage-s01301` | 1.075 ± 0.05 bar | not checked yet | | |
-| `gauge-dual_scale-d2-vintage-s11200` | 5.125 ± 0.25 kg/cm² | not checked yet | | |
-| `gauge-dual_scale-d3-vintage-s11300` | 14.375 ± 0.25 bar | not checked yet | | |
-| `gauge-peak_hold-d2-vintage-s21200` | 30.0 ± 2.5 psi | not checked yet | | |
-| `gauge-peak_hold-d3-classic-s21300` | 4.625 ± 0.25 kg/cm² | not checked yet | | |
-| `gauge-offset_scale-d2-modern-s31200` | 63.75 ± 2.5 °C | not checked yet | | |
-| `gauge-offset_scale-d3-vintage-s31300` | 2.65 ± 0.1 bar | not checked yet | | |
-| `gauge-safety_panel-d2-modern-s41200` | B-6 | not checked yet | | |
-| `gauge-safety_panel-d3-modern-s41300` | B-5 | not checked yet | | |
+| `gauge-read_value-d2-classic-s01200` | 2.875 ± 0.25 kg/cm² | matches the picture | Tarun Mhanta, 2026-12-03 05:11 UTC |  |
+| `gauge-read_value-d3-vintage-s01301` | 1.075 ± 0.05 bar | matches the picture | Tarun Mhanta, 2026-12-03 05:11 UTC |  |
+| `gauge-dual_scale-d2-vintage-s11200` | 5.125 ± 0.25 kg/cm² | matches the picture | Tarun Mhanta, 2026-12-03 05:11 UTC |  |
+| `gauge-dual_scale-d3-vintage-s11300` | 14.375 ± 0.25 bar | matches the picture | Tarun Mhanta, 2026-12-03 05:11 UTC |  |
+| `gauge-peak_hold-d2-vintage-s21200` | 30.0 ± 2.5 psi | matches the picture | Tarun Mhanta, 2026-12-03 05:12 UTC |  |
+| `gauge-peak_hold-d3-classic-s21300` | 4.625 ± 0.25 kg/cm² | matches the picture | Tarun Mhanta, 2026-12-03 05:12 UTC |  |
+| `gauge-offset_scale-d2-modern-s31200` | 63.75 ± 2.5 °C | matches the picture | Tarun Mhanta, 2026-12-03 05:12 UTC |  |
+| `gauge-offset_scale-d3-vintage-s31300` | 2.65 ± 0.1 bar | matches the picture | Tarun Mhanta, 2026-12-03 05:12 UTC |  |
+| `gauge-safety_panel-d2-modern-s41200` | B-6 | matches the picture | Tarun Mhanta, 2026-12-03 05:12 UTC |  |
+| `gauge-safety_panel-d3-modern-s41300` | B-5 | matches the picture | Tarun Mhanta, 2026-12-03 05:12 UTC |  |
 
 ## The MAAPAK app
 

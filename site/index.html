@@ -11,7 +11,9 @@
 <script src="data.js"></script>
 </head>
 <body>
-<nav class="nav">
+<div class="progress" id="progress"></div>
+<div class="banner" id="banner" hidden></div>
+<nav class="nav" id="nav">
   <div class="brand">
     <div class="mark" aria-hidden="true">
       <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 14a7 7 0 1 1 14 0" fill="none" stroke="#0a0a0a" stroke-width="2.2" stroke-linecap="round"/><path d="M10 14 14.5 7.5" stroke="#0a0a0a" stroke-width="2.2" stroke-linecap="round"/><circle cx="10" cy="14" r="1.8" fill="#0a0a0a"/></svg>
@@ -29,13 +31,21 @@
 
 <main>
   <section class="hero">
-    <div>
+    <div class="hero-text">
+      <div class="eyebrow">Visual problem &amp; model evaluation · industrial gauges</div>
       <h1>Can AI read the <em>dial</em>?</h1>
       <p>Plants still run on analog gauges. MAAPAK builds gauge-reading problems with answers computed before the
         picture is drawn, checks each one ten ways, and reads the dial itself: it measures the needle against the
         printed scale, and says <strong>CHECK MANUALLY</strong> instead of guessing.</p>
+      <div class="stats" id="hero-stats"></div>
     </div>
-    <div class="stats" id="hero-stats"></div>
+    <div class="live card" id="live" aria-label="A live gauge read by MAAPAK">
+      <div class="row" style="justify-content:space-between"><span class="pill y"><i class="dot"></i>simulated pressure</span>
+        <span class="muted mono" style="font-size:12px">how MAAPAK reports · limit 12 bar</span></div>
+      <svg id="live-dial" viewBox="0 0 360 300" width="100%"></svg>
+      <div class="live-read"><div><div class="label" style="margin:0">MAAPAK reads</div>
+        <div class="big" id="live-val">0.00<small>bar</small></div></div><span class="pill" id="live-verdict">…</span></div>
+    </div>
   </section>
 
   <section class="page on" id="page-read">

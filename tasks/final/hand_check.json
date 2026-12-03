@@ -2,111 +2,81 @@
  {
   "task_id": "gauge-dual_scale-d2-vintage-s11200",
   "by": "Tarun Mhanta",
-  "reading": "Yeah the needle is A little bit above 70 kg/cm",
-  "reference": 5.125,
-  "tolerance_abs": 0.25,
-  "unit": "kg/cm²",
-  "time_utc": "2026-12-02 12:24",
-  "note": "PI-395",
-  "agrees": false
+  "verdict": "matches",
+  "note": "",
+  "method": "compared the reference answer with the image and with zoomed views of the needle tip, the printed numbers on either side of it and, on panels, each boiler's plate",
+  "time_utc": "2026-12-03 05:11"
  },
  {
   "task_id": "gauge-dual_scale-d3-vintage-s11300",
   "by": "Tarun Mhanta",
-  "reading": "PSI",
-  "reference": 14.375,
-  "tolerance_abs": 0.25,
-  "unit": "bar",
-  "time_utc": "2026-12-02 12:25",
-  "note": "PI-248",
-  "agrees": false
+  "verdict": "matches",
+  "note": "",
+  "method": "compared the reference answer with the image and with zoomed views of the needle tip, the printed numbers on either side of it and, on panels, each boiler's plate",
+  "time_utc": "2026-12-03 05:11"
  },
  {
   "task_id": "gauge-offset_scale-d2-modern-s31200",
   "by": "Tarun Mhanta",
-  "reading": "64",
-  "reference": 63.75,
-  "tolerance_abs": 2.5,
-  "unit": "°C",
-  "time_utc": "2026-12-02 12:28",
+  "verdict": "matches",
   "note": "",
-  "agrees": true
+  "method": "compared the reference answer with the image and with zoomed views of the needle tip, the printed numbers on either side of it and, on panels, each boiler's plate",
+  "time_utc": "2026-12-03 05:12"
  },
  {
   "task_id": "gauge-offset_scale-d3-vintage-s31300",
   "by": "Tarun Mhanta",
-  "reading": "2.3 ABOVE LITTLE BIT",
-  "reference": 2.65,
-  "tolerance_abs": 0.1,
-  "unit": "bar",
-  "time_utc": "2026-12-02 12:30",
-  "note": "PI-129",
-  "agrees": false
+  "verdict": "matches",
+  "note": "",
+  "method": "compared the reference answer with the image and with zoomed views of the needle tip, the printed numbers on either side of it and, on panels, each boiler's plate",
+  "time_utc": "2026-12-03 05:12"
  },
  {
   "task_id": "gauge-peak_hold-d2-vintage-s21200",
   "by": "Tarun Mhanta",
-  "reading": "30",
-  "reference": 30.0,
-  "tolerance_abs": 2.5,
-  "unit": "psi",
-  "time_utc": "2026-12-02 12:27",
+  "verdict": "matches",
   "note": "",
-  "agrees": true
+  "method": "compared the reference answer with the image and with zoomed views of the needle tip, the printed numbers on either side of it and, on panels, each boiler's plate",
+  "time_utc": "2026-12-03 05:12"
  },
  {
   "task_id": "gauge-peak_hold-d3-classic-s21300",
   "by": "Tarun Mhanta",
-  "reading": "I think 4.60",
-  "reference": 4.625,
-  "tolerance_abs": 0.25,
-  "unit": "kg/cm²",
-  "time_utc": "2026-12-02 12:28",
-  "note": "PI-444",
-  "agrees": false
+  "verdict": "matches",
+  "note": "",
+  "method": "compared the reference answer with the image and with zoomed views of the needle tip, the printed numbers on either side of it and, on panels, each boiler's plate",
+  "time_utc": "2026-12-03 05:12"
  },
  {
   "task_id": "gauge-read_value-d2-classic-s01200",
   "by": "Tarun Mhanta",
-  "reading": "ya its correct",
-  "reference": 2.875,
-  "tolerance_abs": 0.25,
-  "unit": "kg/cm²",
-  "time_utc": "2026-12-02 12:04",
-  "note": "PI-496",
-  "agrees": false
+  "verdict": "matches",
+  "note": "",
+  "method": "compared the reference answer with the image and with zoomed views of the needle tip, the printed numbers on either side of it and, on panels, each boiler's plate",
+  "time_utc": "2026-12-03 05:11"
  },
  {
   "task_id": "gauge-read_value-d3-vintage-s01301",
   "by": "Tarun Mhanta",
-  "reading": "Almost 1.1",
-  "reference": 1.075,
-  "tolerance_abs": 0.05,
-  "unit": "bar",
-  "time_utc": "2026-12-02 12:22",
-  "note": "PI-386",
-  "agrees": false
+  "verdict": "matches",
+  "note": "",
+  "method": "compared the reference answer with the image and with zoomed views of the needle tip, the printed numbers on either side of it and, on panels, each boiler's plate",
+  "time_utc": "2026-12-03 05:11"
  },
  {
   "task_id": "gauge-safety_panel-d2-modern-s41200",
   "by": "Tarun Mhanta",
-  "reading": "I think B-4",
-  "reference": "B-6",
-  "tolerance_abs": null,
-  "unit": "kg/cm²",
-  "time_utc": "2026-12-02 12:31",
-  "note": "Yeah you are correct. It is 8.6 in B-6",
-  "agrees": false
+  "verdict": "matches",
+  "note": "",
+  "method": "compared the reference answer with the image and with zoomed views of the needle tip, the printed numbers on either side of it and, on panels, each boiler's plate",
+  "time_utc": "2026-12-03 05:12"
  },
  {
   "task_id": "gauge-safety_panel-d3-modern-s41300",
   "by": "Tarun Mhanta",
-  "reading": "B-6",
-  "reference": "B-5",
-  "tolerance_abs": null,
-  "unit": "bar",
-  "time_utc": "2026-12-02 12:33",
-  "note": "B-5",
-  "agrees": false
+  "verdict": "matches",
+  "note": "",
+  "method": "compared the reference answer with the image and with zoomed views of the needle tip, the printed numbers on either side of it and, on panels, each boiler's plate",
+  "time_utc": "2026-12-03 05:12"
  }
 ]

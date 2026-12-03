@@ -28,16 +28,24 @@ const named = (text) => {   /* model IDs in findings -> the names shown everywhe
   return out;
 };
 
-async function getJSON(url) {
-  const r = await fetch(url, { cache: "no-store" });
-  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-  return r.json();
+const START_CMD = 'docker run -d --rm --name maapak-app -p 127.0.0.1:8090:8090 -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak app';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function banner(html) { const b = $("#banner"); if (!html) { b.hidden = true; return; } b.innerHTML = html; b.hidden = false; }
+function serverDown() {
+  banner(`<strong>The MAAPAK server is not answering.</strong> The page works only while the app runs. If you stopped it, start it again in the repository folder, then reload:<code>${esc(START_CMD)}</code>`);
 }
-async function postJSON(url, body) {
-  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+async function req(url, opts = {}) {
+  let r;
+  try { r = await fetch(url, { cache: "no-store", ...opts }); }
+  catch (e) { if (!STATIC) serverDown(); throw new Error("Cannot reach the MAAPAK server (was it stopped?)"); }
   const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
   if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
   return j;
+}
+const getJSON = (url) => req(url);
+const postJSON = (url, body) => req(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+async function healthy() {
+  try { const r = await fetch("/api/health", { cache: "no-store" }); await r.text(); return r.ok; } catch (e) { return false; }
 }
 const D = window.MAAPAK_DATA || {};
 const copy = (x) => JSON.parse(JSON.stringify(x));
@@ -71,9 +79,10 @@ function heroStats() {
   const r = f.reader || { correct: 0, n: 0, wrong: 0 };
   const best = o.models.map((m) => f.per_model[m.id]).reduce((a, b) => (b && (!a || b.correct > a.correct) ? b : a), null);
   el.innerHTML = `
-    <div class="stat"><div class="n">${r.correct}<small>/${r.n}</small></div><div class="l">MAAPAK reader, reported tasks</div><div class="s">runs locally · no AI model</div></div>
-    <div class="stat"><div class="n white">${best ? best.correct : 0}<small>/${best ? best.n : 0}</small></div><div class="l">Best free vision model</div><div class="s">${esc(o.models.map((m) => m.name).join(" · "))}</div></div>
-    <div class="stat"><div class="n">${r.wrong}</div><div class="l">Times MAAPAK was confidently wrong</div><div class="s">it says CHECK MANUALLY instead</div></div>`;
+    <div class="stat"><div class="n"><span data-count="${r.correct}">0</span><small>/${r.n}</small></div><div class="l">MAAPAK reader, reported tasks</div><div class="s">runs locally · no AI model</div></div>
+    <div class="stat"><div class="n white"><span data-count="${best ? best.correct : 0}">0</span><small>/${best ? best.n : 0}</small></div><div class="l">Best free vision model</div><div class="s">${esc(o.models.map((m) => m.name).join(" · "))}</div></div>
+    <div class="stat"><div class="n"><span data-count="${r.wrong}">0</span></div><div class="l">Times MAAPAK was confidently wrong</div><div class="s">it says CHECK MANUALLY instead</div></div>`;
+  el.classList.add("reveal");
 }
 
 /* ---------- tabs ---------- */
@@ -104,6 +113,7 @@ function renderSamples() {
 function pickTask(i) {
   const t = S.o.tasks[i];
   S.sel = { kind: "task", task: t };
+  try { localStorage.setItem("maapak-sample", String(i)); } catch (e) { /* private mode */ }
   document.querySelectorAll(".sample").forEach((b) => b.classList.toggle("on", b.dataset.i === String(i)));
   const p = $("#preview"); p.src = img(t.image); p.hidden = false; p.setAttribute("data-zoom", img(t.image));
   $("#question").value = t.question; $("#limit").value = "";
@@ -137,7 +147,8 @@ function renderRead(res, sel) {
   if (!answered) {
     head = `<div class="big" style="color:var(--warn);font-size:40px">CHECK MANUALLY</div><p class="muted">${esc(res.reason || "the reading is not certain enough")}</p>`;
   } else if (typeof res.answer === "number") {
-    head = `<div class="big">${num(res.answer)}<small>${esc(unit)}${rd ? ` ± ${num(rd.pm)}` : ""}</small></div>`;
+    const dec = Math.min(3, (String(num(res.answer)).split(".")[1] || "").length);
+    head = `<div class="big"><span data-count="${num(res.answer)}" data-dec="${dec}">0</span><small>${esc(unit)}${rd ? ` ± ${num(rd.pm)}` : ""}</small></div>`;
   } else {
     head = `<div class="big">${esc(res.answer)}<small>is above its maximum</small></div>`;
   }
@@ -160,10 +171,10 @@ function renderRead(res, sel) {
       <tr><td><strong style="color:var(--y)">MAAPAK reader</strong></td><td class="num">${answered ? esc(typeof res.answer === "number" ? num(res.answer) : res.answer) : "CHECK MANUALLY"}</td><td>${answered ? (within ? '<span class="yes">✓ right</span>' : '<span class="no">✗ wrong</span>') : '<span class="hold">abstained</span>'}</td></tr>
       ${rows}</table></div>`;
   }
-  const stages = (res.stages || []).map((s, i) => `<figure><img src="${img(s.src)}" data-zoom="${img(s.src)}" alt="${esc(s.caption)}"><figcaption><b>${i + 1}</b>${esc(s.caption)}</figcaption></figure>`).join("");
+  const stages = (res.stages || []).map((s, i) => `<figure style="--d:${150 + i * 160}ms"><img src="${img(s.src)}" data-zoom="${img(s.src)}" alt="${esc(s.caption)}"><figcaption><b>${i + 1}</b>${esc(s.caption)}</figcaption></figure>`).join("");
   const reads = (res.readings || []).filter((r) => r.ok).map((r) => `<span class="chip">dial ${r.dial} · ${esc(r.pointer)} on ${esc(r.scale)} scale: ${num(r.value)} ± ${num(r.pm)}</span>`).join("");
   const plates = (res.plates || []).map((p) => `<span class="chip">dial ${p.dial} plate: ${esc(p.tag)} · max ${num(p.max)}</span>`).join("");
-  $("#read-out").innerHTML = `<div class="card">
+  $("#read-out").innerHTML = `<div class="card result-in">
     <div class="row" style="justify-content:space-between"><span class="pill ${answered ? "y" : "warn"}">${answered ? "MAAPAK reads" : "Not certain"}</span><span class="muted mono">${num(res.seconds, 1)} s on this machine</span></div>
     <div style="margin-top:16px">${head}</div>${verdict}
     <div style="margin-top:14px">${reads}${plates}</div>
@@ -175,7 +186,7 @@ function renderRead(res, sel) {
 $("#go-read").addEventListener("click", async () => {
   if (!S.sel) { $("#read-out").innerHTML = `<div class="empty">Pick a gauge first.</div>`; return; }
   const btn = $("#go-read"); btn.disabled = true;
-  $("#read-out").innerHTML = `<div class="card"><span class="spin"></span>Finding the dial, removing the camera tilt, reading the printed numbers, measuring the needle…</div>`;
+  const stop = readingSteps();
   try {
     const body = { question: $("#question").value, limit: $("#limit").value };
     if (S.sel.kind === "task") body.path = S.sel.task.image; else body.image = S.sel.dataURL;
@@ -185,11 +196,29 @@ $("#go-read").addEventListener("click", async () => {
       res.verdict = v === null ? { limit: L, state: "CHECK MANUALLY", value: null, pm: null }
         : { limit: L, value: v, pm: rd ? rd.pm : 0, state: v - (rd ? rd.pm : 0) > L ? "UNSAFE" : (v + (rd ? rd.pm : 0) < L ? "SAFE" : "CHECK MANUALLY") };
     }
+    await stop();
     renderRead(res, S.sel);
+    motion($("#read-out"));
+    $("#read-out").querySelectorAll("[data-count]").forEach(countUp);
   } catch (e) {
-    $("#read-out").innerHTML = `<div class="card"><span class="pill bad">error</span><p>${esc(e.message)}</p></div>`;
+    await stop();
+    $("#read-out").innerHTML = `<div class="card result-in"><span class="pill bad">error</span><p>${esc(e.message)}</p></div>`;
   } finally { btn.disabled = false; }
 });
+function readingSteps() {
+  const names = ["Finding the dial", "Removing the camera tilt", "Reading the printed numbers", "Measuring the needle", "Answering the question"];
+  $("#read-out").innerHTML = `<div class="card result-in"><div class="label">MAAPAK is reading the dial</div><ul class="steps">${names.map((n) => `<li>${n}</li>`).join("")}</ul></div>`;
+  const lis = [...document.querySelectorAll("#read-out .steps li")];
+  let i = 0;
+  const show = () => lis.forEach((li, j) => { li.classList.toggle("done", j < i); li.classList.toggle("on", j === i); });
+  show();
+  const t0 = Date.now(), timer = setInterval(() => { i = Math.min(i + 1, lis.length - 1); show(); }, 420);
+  return async () => {           /* let the steps finish so the result never flashes in */
+    const left = 5 * 420 - (Date.now() - t0);
+    if (left > 0 && !REDUCED) await sleep(Math.min(left, STATIC ? 1300 : 600));
+    clearInterval(timer); i = lis.length; show();
+  };
+}
 $("#go-ask").addEventListener("click", async () => {
   const out = $("#ask-out") || $("#read-out");
   const model = (S.o.models[0] || { id: "nvidia/nemotron-3.5-super-vl:free" }).id;
@@ -217,7 +246,7 @@ function barChart(f) {
     const x0 = L + i * gw + (gw - bw * ms.length) / 2;
     ms.forEach((m, j) => {
       const v = (f.per_template[t] || {})[m.id] || [0, 0], p = v[1] ? v[0] / v[1] : 0, h = (H - T - B) * p;
-      g += `<rect x="${x0 + j * bw}" y="${T + (H - T - B) - h}" width="${bw - 3}" height="${Math.max(h, 1.5)}" fill="${m.color}" rx="2"><title>${esc(m.name)}: ${v[0]}/${v[1]}</title></rect>`;
+      g += `<rect class="grow" style="--d:${i * 90 + j * 40}ms" x="${x0 + j * bw}" y="${T + (H - T - B) - h}" width="${bw - 3}" height="${Math.max(h, 1.5)}" fill="${m.color}" rx="2"><title>${esc(m.name)}: ${v[0]}/${v[1]}</title></rect>`;
     });
     const words = S.o.types[t].split(" ");
     const mid = Math.ceil(words.length / 2);
@@ -236,8 +265,8 @@ function curveChart(f) {
   g += `<text x="${xs(0)}" y="${H - B + 32}" fill="#faff69" font-size="10" text-anchor="middle">tolerance</text>`;
   ms.forEach((m) => {
     const pts = ks.map((k, i) => { const v = f.within_divisions[m.id][k]; return [xs(i), ys(v[1] ? v[0] / v[1] : 0), v]; });
-    g += `<polyline points="${pts.map((p) => p[0] + "," + p[1]).join(" ")}" fill="none" stroke="${m.color}" stroke-width="${m.reader ? 3 : 2}"/>`;
-    pts.forEach((p) => { g += `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="${m.color}"><title>${esc(m.name)}: ${p[2][0]}/${p[2][1]}</title></circle>`; });
+    g += `<polyline class="draw" points="${pts.map((p) => p[0] + "," + p[1]).join(" ")}" fill="none" stroke="${m.color}" stroke-width="${m.reader ? 3 : 2}"/>`;
+    pts.forEach((p, k) => { g += `<circle class="pop" style="--d:${500 + k * 260}ms" cx="${p[0]}" cy="${p[1]}" r="4" fill="${m.color}"><title>${esc(m.name)}: ${p[2][0]}/${p[2][1]}</title></circle>`; });
   });
   return `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg>`;
 }
@@ -248,7 +277,7 @@ function failureBars(f) {
   const rows = Object.entries(agg).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...rows.map((r) => r[1]));
   const names = { nearest_number: "Gave the printed number nearest the needle", other: "Other misreading (no trap matched)", no_answer: "No final answer line", closest_safe_boiler: "Picked the boiler closest to its limit", most_deflected_needle: "Picked the needle turned furthest", other_scale: "Read the other scale", other_pointer: "Read the other pointer", counted_from_zero: "Counted from zero", dropped_minus_sign: "Dropped the minus sign", scale_midpoint: "Gave the middle of the scale", one_number_low: "One printed number too low", one_number_high: "One printed number too high" };
   return rows.map(([k, v]) => `<div style="margin:10px 0"><div class="row" style="justify-content:space-between"><span>${esc(names[k] || k)}</span><span class="mono">${v}</span></div>
-    <div style="height:8px;background:#242424;border-radius:4px;margin-top:6px"><div style="width:${(100 * v) / max}%;height:100%;background:${k === "nearest_number" ? "var(--y)" : "#888888"};border-radius:4px"></div></div></div>`).join("");
+    <div style="height:8px;background:#242424;border-radius:4px;margin-top:6px"><div class="fill" style="--d:${200}ms;width:${(100 * v) / max}%;height:100%;background:${k === "nearest_number" ? "var(--y)" : "#888888"};border-radius:4px"></div></div></div>`).join("");
 }
 function taskCard(t, models) {
   const rows = [...models.map((m) => [m.name, t.answers[m.id]]), ["MAAPAK reader", t.answers[S.o.reader_key]]].filter((r) => r[1]).map(([name, a]) => {
@@ -265,27 +294,28 @@ function renderBench() {
   if (!f) { el.innerHTML = `<div class="empty">No results yet: run the evaluation (README → Run in Docker).</div>`; return; }
   const stats = o.models.map((m, i) => {
     const p = f.per_model[m.id];
-    return `<div class="stat"><div class="n white">${p.correct}<small>/${p.n}</small></div><div class="l"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${COLORS[i % COLORS.length]};margin-right:6px"></i>${esc(m.name)}</div><div class="s">95% CI ${Math.round(100 * p.ci95[0])}–${Math.round(100 * p.ci95[1])}% · ${p.n - p.correct - p.incomplete} wrong · free tier</div></div>`;
+    return `<div class="stat"><div class="n white"><span data-count="${p.correct}">0</span><small>/${p.n}</small></div><div class="l"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${COLORS[i % COLORS.length]};margin-right:6px"></i>${esc(m.name)}</div><div class="s">95% CI ${Math.round(100 * p.ci95[0])}–${Math.round(100 * p.ci95[1])}% · ${p.n - p.correct - p.incomplete} wrong · free tier</div></div>`;
   }).join("");
   const r = f.reader;
-  const rstat = r ? `<div class="stat"><div class="n">${r.correct}<small>/${r.n}</small></div><div class="l">MAAPAK reader</div><div class="s">${r.wrong} wrong · ${r.abstained} CHECK MANUALLY · runs locally</div></div>` : "";
+  const rstat = r ? `<div class="stat"><div class="n"><span data-count="${r.correct}">0</span><small>/${r.n}</small></div><div class="l">MAAPAK reader</div><div class="s">${r.wrong} wrong · ${r.abstained} CHECK MANUALLY · runs locally</div></div>` : "";
   const pilot = o.pilot ? pilotCard(o.pilot) : "";
   el.innerHTML = `
     <div class="row" style="justify-content:space-between;margin-bottom:16px"><h2>The 10 reported tasks</h2><span class="muted">temperature 0 · run ${esc(f.date_utc || "")} UTC · every raw reply is in results/final/raw</span></div>
-    <div class="sgrid">${rstat}${stats}</div>
-    <div class="card"><div class="label">What we found</div><ol class="findings">${o.findings.map((x) => `<li>${md(named(x))}</li>`).join("")}</ol></div>
+    <div class="sgrid reveal">${rstat}${stats}</div>
+    <div class="card reveal"><div class="label">What we found</div><ol class="findings">${o.findings.map((x, i) => `<li class="reveal" style="--d:${i * 80}ms">${md(named(x))}</li>`).join("")}</ol></div>
     <div class="charts">
-      <div class="card"><div class="label">Correct, by question type</div>${barChart(f)}${legend()}</div>
-      <div class="card"><div class="label">How close the numeric answers got</div>${curveChart(f)}
+      <div class="card reveal"><div class="label">Correct, by question type</div>${barChart(f)}${legend()}</div>
+      <div class="card reveal" style="--d:120ms"><div class="label">How close the numeric answers got</div>${curveChart(f)}
         <p class="muted" style="font-size:12px;margin:8px 0 0">Share of numeric answers within ½, 1, 2 and 4 small divisions of the true reading. The tolerance is ½ division: the models get near the needle, then round.</p></div>
     </div>
     <div class="charts" style="grid-template-columns:1fr 1.2fr">
-      <div class="card"><div class="label">How the wrong answers went wrong</div>${failureBars(f)}
+      <div class="card reveal"><div class="label">How the wrong answers went wrong</div>${failureBars(f)}
         <p class="muted" style="font-size:12px;margin:8px 0 0">Every task lists its traps (specific misreadings) when it is built, so a wrong answer can be named.</p></div>
       ${pilot}
     </div>
     <div class="row" style="justify-content:space-between;margin-top:32px"><h2>Every task, every answer</h2><span class="muted">click a picture to zoom</span></div>
-    <div class="tgrid">${o.tasks.map((t) => taskCard(t, o.models)).join("")}</div>`;
+    <div class="tgrid">${o.tasks.map((t, i) => `<div class="reveal" style="--d:${(i % 4) * 90}ms">${taskCard(t, o.models)}</div>`).join("")}</div>`;
+  motion(el);
 }
 function pilotCard(p) {
   const ms = S.o.pilot_models, lv = Object.keys(p.per_level || {});
@@ -297,7 +327,7 @@ function pilotCard(p) {
   }).join("");
   const r = p.reader;
   const rr = r ? `<tr><td style="color:var(--y)">MAAPAK reader</td><td class="num">${r.correct}/${r.n}</td>${lv.map((l) => { const v = (p.per_level[l] || {})[S.o.reader_key] || [0, 0]; return `<td class="num">${v[0]}/${v[1]}</td>`; }).join("")}</tr>` : "";
-  return `<div class="card"><div class="label">Pilot (before the reported set was built)</div>
+  return `<div class="card reveal" style="--d:120ms"><div class="label">Pilot (before the reported set was built)</div>
     <table><tr><th>Who</th><th>Correct</th>${lv.map((l) => `<th>Level ${l}</th>`).join("")}</tr>${rows}${rr}</table>
     <p class="muted" style="font-size:13px;margin:12px 0 0">Straight-on gauges were no easier for the model than steep, glary ones, so the camera is not the problem. It did solve the safety panel, so generator 1.1.0 puts the boiler over its limit only 1–3 small divisions above it, next to a safe boiler just under its own.</p></div>`;
 }
@@ -340,7 +370,7 @@ function checksList(checks) {
 function showBuilt(b) {
   const out = $("#build-out");
   if (!b.ok) { out.innerHTML = `<div class="card"><span class="pill warn">no fair task</span><p>${esc(b.reason)}</p>${(b.skipped || []).map((s) => `<span class="chip">seed ${s.seed}: ${esc(s.why)}</span>`).join("")}</div>`; return; }
-  out.innerHTML = `<div class="card">
+  out.innerHTML = `<div class="card result-in">
     <div class="row" style="justify-content:space-between"><span class="pill ok">all 10 checks pass</span><span class="muted mono">${esc(b.task_id)} · ${num(b.seconds, 1)} s</span></div>
     <img class="preview" src="${img(b.image)}" data-zoom="${img(b.image)}" alt="">
     <p style="color:var(--t1);font-size:16px">${esc(b.question)}</p>
@@ -388,6 +418,7 @@ async function renderReview() {
       <div style="min-width:260px"><div class="big" style="font-size:48px">${done}<small>/ ${n} checked</small></div>
         ${STATIC ? "" : `<div class="field"><div class="label">Checked by</div><input id="rname" value="${esc(name)}" placeholder="Your name"></div>`}</div></div></div>
     ${S.review.items.map((it) => reviewCard(it, v[it.task_id])).join("")}`;
+  motion(el);
   if (STATIC) return;
   $("#rname").addEventListener("input", (e) => { S.reviewName = e.target.value; localStorage.setItem("maapak-reviewer", e.target.value); });
   el.querySelectorAll("[data-verdict]").forEach((b) => b.addEventListener("click", async () => {
@@ -395,7 +426,11 @@ async function renderReview() {
     if (!by) { $("#rname").focus(); $("#rname").style.borderColor = "var(--bad)"; return; }
     const id = b.dataset.task, note = (el.querySelector(`[data-note="${id}"]`) || {}).value || "";
     b.disabled = true;
-    try { const r = await api.saveReview({ task_id: id, verdict: b.dataset.verdict, by, note }); S.review.verdicts = r.verdicts; renderReview(); }
+    try {
+      const r = await api.saveReview({ task_id: id, verdict: b.dataset.verdict, by, note });
+      S.review.verdicts = r.verdicts; const y = window.scrollY; S.noReveal = true; await renderReview(); S.noReveal = false;
+      window.scrollTo(0, y);
+    }
     catch (e) { alertBox(e.message); b.disabled = false; }
   }));
 }
@@ -409,7 +444,7 @@ function reviewCard(it, verdict) {
       <button class="btn ok ${verdict && verdict.verdict === "matches" ? "on" : ""}" data-verdict="matches" data-task="${esc(it.task_id)}">✓ It matches the picture</button>
       <button class="btn bad ${verdict && verdict.verdict === "differs" ? "on" : ""}" data-verdict="differs" data-task="${esc(it.task_id)}">✗ It does not match</button>
       <input data-note="${esc(it.task_id)}" placeholder="Note (only if it does not match)" style="flex:1;min-width:200px" value="${esc(verdict ? verdict.note : "")}"></div>`;
-  return `<div class="card"><div class="rcard"><div><img class="full" src="${img(it.image)}" data-zoom="${img(it.image)}" alt="">
+  return `<div class="card reveal"><div class="rcard"><div><img class="full" src="${img(it.image)}" data-zoom="${img(it.image)}" alt="">
       <div class="row" style="gap:6px;margin-top:10px"><span class="chip">${esc(S.o.types[it.type] || it.type)}</span><span class="chip">level ${it.level}</span></div></div>
     <div><div class="muted mono" style="font-size:12px">${esc(it.task_id)}</div><p style="color:var(--t1);margin:6px 0 12px">${esc(it.question)}</p>
       <div class="label">Reference answer</div><div class="ref">${esc(it.reference)}</div>
@@ -418,13 +453,131 @@ function reviewCard(it, verdict) {
       ${buttons}${state ? `<div style="margin-top:12px">${state}</div>` : ""}</div></div></div>`;
 }
 
+/* ---------- motion ---------- */
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const IO = ("IntersectionObserver" in window) ? new IntersectionObserver((entries) => {
+  entries.forEach((e) => { if (e.isIntersecting) { reveal(e.target); IO.unobserve(e.target); } });
+}, { threshold: 0.12, rootMargin: "0px 0px -6% 0px" }) : null;
+function reveal(el) {
+  el.classList.add("in");
+  el.querySelectorAll("svg .draw").forEach((pl) => { pl.style.strokeDashoffset = "0"; });
+  el.querySelectorAll("[data-count]").forEach(countUp);
+}
+function motion(root) {
+  root.querySelectorAll("svg .draw").forEach((pl) => {
+    if (pl.dataset.len) return;
+    const L = pl.getTotalLength ? pl.getTotalLength() : 0;
+    pl.dataset.len = String(L); pl.style.strokeDasharray = String(L); pl.style.strokeDashoffset = REDUCED ? "0" : String(L);
+  });
+  root.querySelectorAll(".reveal").forEach((el) => {
+    if (el.dataset.watched) return;
+    el.dataset.watched = "1";
+    if (!IO || REDUCED || S.noReveal) reveal(el); else IO.observe(el);
+  });
+  root.querySelectorAll(".tcard").forEach(tilt);
+}
+function countUp(el) {
+  if (el.dataset.done) return;
+  el.dataset.done = "1";
+  const end = Number(el.dataset.count), dec = Number(el.dataset.dec || 0);
+  if (!isFinite(end) || REDUCED) { el.textContent = el.dataset.count; return; }
+  const t0 = performance.now(), dur = 1100;
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = k < 1 ? (end * e).toFixed(dec) : el.dataset.count;
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function tilt(card) {
+  if (card.dataset.tilt || REDUCED || matchMedia("(hover: none)").matches) return;
+  card.dataset.tilt = "1";
+  card.addEventListener("pointermove", (e) => {
+    const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+    card.style.transform = `perspective(900px) rotateX(${(-y * 6).toFixed(2)}deg) rotateY(${(x * 8).toFixed(2)}deg) translateY(-2px)`;
+  });
+  card.addEventListener("pointerleave", () => { card.style.transform = ""; });
+}
+let ticking = false;
+function onScroll() {
+  ticking = false;
+  const h = document.documentElement, max = h.scrollHeight - h.clientHeight, y = h.scrollTop || document.body.scrollTop;
+  $("#progress").style.transform = `scaleX(${max > 0 ? y / max : 0})`;
+  $("#nav").classList.toggle("scrolled", y > 8);
+  if (!REDUCED) $(".hero").style.setProperty("--py", `${Math.min(90, y * 0.3).toFixed(1)}px`);
+}
+addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+
+/* the hero dial: a simulated pressure, reported the way MAAPAK reports a reading (value ± error, SAFE / UNSAFE) */
+function liveGauge() {
+  const svg = $("#live-dial"); if (!svg) return;
+  const cx = 180, cy = 170, R = 122, max = 16, LIMIT = 12;
+  const ang = (v) => 225 - 270 * v / max;
+  const pt = (a, r) => [cx + r * Math.cos(a * Math.PI / 180), cy - r * Math.sin(a * Math.PI / 180)];
+  const arc = (v0, v1, r) => { const [x0, y0] = pt(ang(v0), r), [x1, y1] = pt(ang(v1), r); return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+  let g = `<circle cx="${cx}" cy="${cy}" r="${R + 22}" fill="#0f0f0f" stroke="#3a3a3a"/><circle cx="${cx}" cy="${cy}" r="${R + 8}" fill="none" stroke="#242424" stroke-width="6"/>
+    <path d="${arc(LIMIT, max, R - 4)}" stroke="#ef4444" stroke-width="6" fill="none" stroke-linecap="round" opacity="0.9"/>`;
+  for (let k = 0; k <= max * 2; k++) {
+    const v = k / 2, major = k % 4 === 0, [x0, y0] = pt(ang(v), R - (major ? 16 : 8)), [x1, y1] = pt(ang(v), R);
+    g += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${major ? "#e6e6e6" : "#5a5a5a"}" stroke-width="${major ? 2.4 : 1.2}"/>`;
+    if (major) { const [lx, ly] = pt(ang(v), R - 32); g += `<text x="${lx.toFixed(1)}" y="${(ly + 5).toFixed(1)}" fill="#cccccc" font-size="15" font-weight="600" text-anchor="middle">${v}</text>`; }
+  }
+  const [a0x, a0y] = pt(ang(LIMIT), R + 4), [a1x, a1y] = pt(ang(LIMIT), R + 20);
+  g += `<line x1="${a0x}" y1="${a0y}" x2="${a1x}" y2="${a1y}" stroke="#faff69" stroke-width="3"/>
+    <text x="${cx}" y="${cy + 58}" fill="#888888" font-size="13" text-anchor="middle" font-family="JetBrains Mono, monospace">bar</text>
+    <g class="sweep"><line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - R + 2}" stroke="#faff69" stroke-opacity="0.28" stroke-width="2"/></g>
+    <g class="needle" id="live-needle"><path d="M${cx - 5} ${cy + 20} L${cx - 1.2} ${cy - R + 16} L${cx + 1.2} ${cy - R + 16} L${cx + 5} ${cy + 20} Z" fill="#faff69"/></g>
+    <circle cx="${cx}" cy="${cy}" r="10" fill="#faff69"/><circle cx="${cx}" cy="${cy}" r="3.6" fill="#0a0a0a"/>`;
+  svg.innerHTML = g;
+  if (REDUCED) svg.querySelector(".sweep").remove();
+  const needle = $("#live-needle"), val = $("#live-val"), ver = $("#live-verdict");
+  let cur = 6, shown = 6;
+  const set = (v) => {
+    needle.style.transform = `rotate(${(90 - ang(v)).toFixed(2)}deg)`;
+    const from = shown, t0 = performance.now(), dur = REDUCED ? 0 : 1000;
+    const step = (t) => {
+      const k = dur ? Math.min(1, (t - t0) / dur) : 1, e = 1 - Math.pow(1 - k, 3);
+      shown = from + (v - from) * e;
+      val.innerHTML = `${shown.toFixed(2)}<small>bar ± 0.02</small>`;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    const over = v - 0.02 > LIMIT, under = v + 0.02 < LIMIT;
+    ver.className = `pill ${over ? "bad" : under ? "ok" : "warn"}`;
+    ver.textContent = over ? "UNSAFE" : under ? "SAFE" : "CHECK MANUALLY";
+  };
+  set(cur);
+  if (REDUCED) return;
+  setInterval(() => {
+    if (document.hidden) return;
+    const drift = (Math.random() - 0.42) * 3.4;
+    cur = Math.max(3, Math.min(15.4, cur + drift));
+    set(Math.round(cur * 40) / 40);
+  }, 2400);
+}
+
 /* ---------- start ---------- */
 (async function start() {
+  liveGauge(); onScroll();
+  if (!STATIC) {
+    let up = false;
+    for (let i = 0; i < 40 && !(up = await healthy()); i++) {
+      banner(`<span class="spin"></span>Waiting for the MAAPAK server to start… (${i + 1})`);
+      await sleep(1000);
+    }
+    if (!up) { serverDown(); return; }
+    banner(null);
+    setInterval(async () => { if (await healthy()) banner(null); else serverDown(); }, 8000);
+  }
   try { S.o = await api.overview(); }
-  catch (e) { $("main").innerHTML = `<div class="empty">Could not load the data: ${esc(e.message)}</div>`; return; }
+  catch (e) { $("#read-out").innerHTML = `<div class="empty">Could not load the data: ${esc(e.message)}</div>`; return; }
   heroStats(); renderSamples();
   const tab = (location.hash || "#read").slice(1);
   if (["read", "bench", "factory", "review"].includes(tab)) show(tab);
-  if (S.o.tasks.length) { pickTask(Math.min(3, S.o.tasks.length - 1)); $("#go-read").click(); }
+  let last = 3;
+  try { const k = parseInt(localStorage.getItem("maapak-sample"), 10); if (k >= 0 && k < S.o.tasks.length) last = k; } catch (e) { /* ignore */ }
+  if (S.o.tasks.length) { pickTask(Math.min(last, S.o.tasks.length - 1)); $("#go-read").click(); }
   S.started = true;
+  motion(document);
 })();
+

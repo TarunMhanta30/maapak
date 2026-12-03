@@ -74,6 +74,8 @@ def make_handler(root: Path):
                     if f:
                         return self._send(200, f.read_bytes(), mimetypes.guess_type(f.name)[0] or
                                           "application/octet-stream")
+                if path == "/api/health":
+                    return self._json({"ok": True})
                 if path == "/api/overview":
                     return self._json(api.overview(root))
                 if path == "/api/review":

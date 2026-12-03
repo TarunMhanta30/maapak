@@ -1,0 +1,105 @@
+{
+  "caught": 51,
+  "total": 51,
+  "mutations": [
+    {
+      "mutation": "wrong_answer_key",
+      "applied": 5,
+      "caught": 5,
+      "caught_by": {
+        "independent_answer": 5,
+        "reader_agrees": 5,
+        "shortcut_resistant": 2
+      }
+    },
+    {
+      "mutation": "pointer_drawn_off",
+      "applied": 5,
+      "caught": 5,
+      "caught_by": {
+        "reader_agrees": 3,
+        "render_matches_data": 5
+      }
+    },
+    {
+      "mutation": "printed_numbers_shifted",
+      "applied": 5,
+      "caught": 5,
+      "caught_by": {
+        "reader_agrees": 4,
+        "legible_at_model_size": 5
+      }
+    },
+    {
+      "mutation": "glare_over_pointer",
+      "applied": 5,
+      "caught": 5,
+      "caught_by": {
+        "fair_geometry": 5
+      }
+    },
+    {
+      "mutation": "second_main_pointer",
+      "applied": 5,
+      "caught": 5,
+      "caught_by": {
+        "independent_answer": 5,
+        "unique_answer": 5,
+        "reader_agrees": 4,
+        "legible_at_model_size": 2
+      }
+    },
+    {
+      "mutation": "second_boiler_over",
+      "applied": 1,
+      "caught": 1,
+      "caught_by": {
+        "independent_answer": 1,
+        "unique_answer": 1,
+        "legible_at_model_size": 1
+      }
+    },
+    {
+      "mutation": "answer_in_question",
+      "applied": 5,
+      "caught": 5,
+      "caught_by": {
+        "answer_not_in_question": 5
+      }
+    },
+    {
+      "mutation": "unreadable_numbers",
+      "applied": 5,
+      "caught": 5,
+      "caught_by": {
+        "legible_at_model_size": 5
+      }
+    },
+    {
+      "mutation": "camera_too_steep",
+      "applied": 5,
+      "caught": 5,
+      "caught_by": {
+        "fair_geometry": 5,
+        "legible_at_model_size": 1
+      }
+    },
+    {
+      "mutation": "data_edited_after_render",
+      "applied": 5,
+      "caught": 5,
+      "caught_by": {
+        "data_first": 5,
+        "independent_answer": 4
+      }
+    },
+    {
+      "mutation": "trap_inside_tolerance",
+      "applied": 5,
+      "caught": 5,
+      "caught_by": {
+        "shortcut_resistant": 5
+      }
+    }
+  ]
+}

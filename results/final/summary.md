@@ -1,6 +1,6 @@
 # Reported tasks
 
-Models: `nvidia/nemotron-3.5-super-vl:free`. Settings: temperature 0, max_tokens 32000, reasoning {"effort": "high"}. Run (UTC): 2026-12-02 15:07.
+Models: `nvidia/nemotron-3.5-super-vl:free`. Settings: temperature 0, max_tokens 32000, reasoning {"effort": "high"}. Run (UTC): 2026-12-03 04:33.
 
 | Model | Correct | Accuracy | 95% CI (Wilson) | Incomplete replies |
 |---|---|---|---|---|
