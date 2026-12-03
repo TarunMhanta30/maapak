@@ -179,12 +179,13 @@ def to_json(result: dict) -> dict:
 
 
 # ---- the factory -----------------------------------------------------------------------------------------------
-def build(template: str, difficulty: int, seed: int, style: str | None, root: Path = ROOT, tries: int = 20) -> dict:
+def build(template: str, difficulty: int, seed: int, style: str | None, root: Path = ROOT, tries: int = 20,
+          out_rel: str = "out/factory") -> dict:
     """Build a task the way the factory does: from the given seed upward, the first seed whose task passes every
     check. The seeds that were skipped, and why, are returned too."""
     from factory.build import build_task
     from gen.families.gauge.templates import TaskRejected
-    out = root / "out/factory"
+    out = root / out_rel
     t0 = time.time()
     skipped, rec = [], None
     with HEAVY:
@@ -202,9 +203,17 @@ def build(template: str, difficulty: int, seed: int, style: str | None, root: Pa
     if rec is None:
         return {"ok": False, "reason": f"no fair task in seeds {seed}-{int(seed) + tries - 1}", "skipped": skipped,
                 "seconds": round(time.time() - t0, 2)}
-    return {"ok": True, "seed": rec["seed"], "skipped": skipped, "task_id": rec["task_id"], "question": rec["question"],
-            "answer": rec["answer"], "tolerance": rec.get("tolerance_abs"), "unit": rec.get("unit", ""),
-            "image": f"out/factory/{rec['image']}", "checks": rec["checks"], "problems": rec.get("problems", []),
+    reader = None
+    try:   # the 10th check ran the MAAPAK reader on the finished picture
+        ra = json.loads((out / rec["check_file"]).read_text(encoding="utf-8")).get("reader_agrees", {})
+        reader = {"answer": ra.get("reader_answer"), "abstained": bool(ra.get("abstained")), "agrees": bool(ra.get("pass"))}
+    except (OSError, ValueError):
+        pass
+    return {"ok": True, "seed": rec["seed"], "level": int(difficulty), "skipped": skipped, "task_id": rec["task_id"],
+            "question": rec["question"], "answer": rec["answer"], "tolerance": rec.get("tolerance_abs"),
+            "unit": rec.get("unit", ""), "style": rec.get("style"), "reader": reader,
+            "check_file": f"{out_rel}/{rec['check_file']}",
+            "image": f"{out_rel}/{rec['image']}", "checks": rec["checks"], "problems": rec.get("problems", []),
             "traps": [{"kind": x["kind"], "name": TRAP_NAMES.get(x["kind"], x["kind"]), "answer": x["answer"]}
                       for x in rec.get("traps", [])], "seconds": round(time.time() - t0, 2)}
 

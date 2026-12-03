@@ -16,6 +16,7 @@
   readme     write the README's Pilot results, Key findings and Hand check sections from the results
   app        the MAAPAK web app on http://localhost:8090 (read a gauge, AI vs MAAPAK, task factory, hand check)
   site       write the static copy of the app to site/ (for GitHub Pages)
+  catalogue  build the task factory's tasks for the online copies (site/factory: type x level x seeds)
   start      what the image does with no command: the public app on $PORT when a host sets it (Render),
              otherwise this help
   check      run the organisers' Track 2 format checker on this repository
@@ -428,6 +429,14 @@ def cmd_start(a):
     return 0
 
 
+def cmd_catalogue(a):
+    from app.catalogue import build_catalogue
+    lo, _, hi = a.seeds.partition("-")
+    seeds = list(range(int(lo), int(hi or lo) + 1))
+    build_catalogue(ROOT, seeds, workers=a.workers)
+    return 0
+
+
 def cmd_site(a):
     from app.site import export
     try:
@@ -551,6 +560,10 @@ def main(argv=None):
     p.set_defaults(fn=cmd_app)
     p = sub.add_parser("start", help="default command of the image: the public app on $PORT (Render), else help")
     p.set_defaults(fn=cmd_start)
+    p = sub.add_parser("catalogue", help="tasks built ahead for the factory tab of the online copies")
+    p.add_argument("--seeds", default="1-8", help="seed range, e.g. 1-8")
+    p.add_argument("--workers", type=int, default=3, help="parallel builds (each needs up to about 600 MB)")
+    p.set_defaults(fn=cmd_catalogue)
     p = sub.add_parser("site", help="static copy of the app for GitHub Pages")
     p.add_argument("--out", default="site")
     p.add_argument("--live-url", default=None,

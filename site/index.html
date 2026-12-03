@@ -6,9 +6,10 @@
 <title>MAAPAK · Can AI read the dial?</title>
 <meta name="description" content="MAAPAK: a task factory of industrial gauge-reading problems with verified answers, a gauge reader that never guesses, and how free vision models fail.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='4' fill='%23faff69'/%3E%3Cpath d='M3 14a7 7 0 1 1 14 0' fill='none' stroke='%230a0a0a' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M10 14 14.5 7.5' stroke='%230a0a0a' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="static/app.css">
+<link rel="stylesheet" href="static/app.css?v=d5148f32c7">
 <script>window.MAAPAK_STATIC=true;window.MAAPAK_BASE="../";window.MAAPAK_LIVE="https://maapak.onrender.com";</script>
-<script src="data.js"></script>
+<script src="data.js?v=6549905380"></script>
+<script src="factory/catalogue.js?v=4248d16d36"></script>
 </head>
 <body>
 <div class="progress" id="progress"></div>
@@ -26,7 +27,7 @@
     <button class="tab" data-tab="factory" role="tab">Task factory</button>
     <button class="tab" data-tab="review" role="tab">Hand check</button>
   </div>
-  <div class="right">Innodata AI Hackathon · Track 2</div>
+  <div class="right">Team <strong>Anonymous hackers</strong> · Innodata AI Hackathon · Track 2</div>
 </nav>
 
 <main>
@@ -50,7 +51,7 @@
 
   <section class="page on" id="page-read">
     <div class="grid2">
-      <div class="card">
+      <div class="card stick">
         <div class="label">1 · Pick a gauge</div>
         <div class="samples" id="samples"></div>
         <input type="file" id="file" accept="image/*" hidden>
@@ -78,11 +79,31 @@
   <section class="page" id="page-bench"></section>
   <section class="page" id="page-factory"></section>
   <section class="page" id="page-review"></section>
+
+  <section class="team reveal" aria-labelledby="team-h">
+    <div class="team-head">
+      <div class="eyebrow">The team</div>
+      <h2 id="team-h">Anonymous hackers</h2>
+      <p class="muted">Innodata AI Hackathon 2026 · Track 2: Visual Problem &amp; Model Evaluation</p>
+      <p class="links"><a href="https://github.com/TarunMhanta30/maapak" target="_blank" rel="noopener">Code on GitHub</a>
+        <a href="https://tarunmhanta30.github.io/maapak/" target="_blank" rel="noopener">Static copy</a>
+        <a href="https://maapak.onrender.com" target="_blank" rel="noopener">Live app</a></p>
+    </div>
+    <div class="team-grid">
+      <div class="member"><span class="av">TM</span><div><b>Tarun Mhanta</b><span class="role">Team leader</span>
+        <span class="what">Chose the domain and the problem, directed the design, reviewed the images, ran the evaluation and the hand check.</span></div></div>
+      <div class="member"><span class="av">AN</span><div><b>Atharv Nimbargi</b><span class="role">Frontend and testing</span>
+        <span class="what">Demo UI and visual design review; testing the pipeline and the reported tasks.</span></div></div>
+      <div class="member"><span class="av">SD</span><div><b>Shivprasad Dornal</b><span class="role">Frontend and testing</span>
+        <span class="what">Demo UI and visual design review; testing the pipeline and the reported tasks.</span></div></div>
+    </div>
+  </section>
 </main>
 
 <div class="lb" id="lb"><img alt=""></div>
-<footer>MAAPAK · a visual task factory for industrial gauges and a gauge reader that never guesses ·
-  answers are computed from data before every image is drawn · built for the Innodata AI Hackathon, Track 2</footer>
-<script src="static/app.js"></script>
+<footer>MAAPAK · a visual task factory for industrial gauges and a gauge reader that never guesses · answers are
+  computed from data before every image is drawn · built by team Anonymous hackers (Tarun Mhanta, Atharv Nimbargi,
+  Shivprasad Dornal) for the Innodata AI Hackathon 2026, Track 2</footer>
+<script src="static/app.js?v=6b34ef0d9c"></script>
 </body>
 </html>

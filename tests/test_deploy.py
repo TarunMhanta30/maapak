@@ -176,3 +176,23 @@ def test_reproduce_and_fresh_use_the_reported_per_model_settings(tmp_path, monke
     cli._reported_settings(b, ["v/nano:free"])
     assert b.max_tokens_for == "" and b.effort_for == "v/nano:free=high"
     assert cli._pairs(a.max_tokens_for, int) == {"v/nano:free": 65536}
+
+
+def test_catalogue_keeps_display_copies_and_the_site_keeps_the_catalogue(tmp_path):
+    from app.catalogue import build_catalogue
+    from app.site import clear, page_html
+    cat = build_catalogue(tmp_path, [1], workers=1, log=lambda *a: None, templates=["read_value"], levels=[1])
+    assert len(cat["tasks"]) == 1 and list(cat["index"]) == ["read_value|1|1"]
+    t = next(iter(cat["tasks"].values()))
+    assert t["image"].endswith(".webp") and (tmp_path / "site" / t["image"]).is_file()
+    assert t["reader"]["agrees"] and all(t["checks"].values()) and t["level"] == 1
+    assert not (tmp_path / "out/catalogue").exists()   # the full builds are not kept
+    js = (tmp_path / "site/factory/catalogue.js").read_text(encoding="utf-8")
+    assert js.startswith("window.MAAPAK_FACTORY = ") and json.loads(js[js.index("=") + 1:].rstrip().rstrip(";"))
+    (tmp_path / "site/data.js").write_text("x", encoding="utf-8")
+    (tmp_path / "site/static").mkdir()
+    clear(tmp_path / "site")
+    assert sorted(p.name for p in (tmp_path / "site").iterdir()) == ["factory"]
+    html = page_html({"live_url": ""}, factory=True)
+    assert '<script src="factory/catalogue.js?v=0"></script>' in html and "window.MAAPAK_STATIC=true" in html
+    assert "factory/catalogue.js" not in page_html({"live_url": ""}, factory=False)

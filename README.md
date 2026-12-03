@@ -229,8 +229,9 @@ A web app over everything above, in the design of `docs/DESIGN.md` (dark canvas,
 locally with the commands under Run in Docker (`maapak app`, then open http://localhost:8090). It is also
 published twice, so it opens without installing anything (the addresses are at the top of this README):
 
-- **GitHub Pages**, always on: the static copy `site/` (written by `maapak site`) with the reported results and
-  the reading MAAPAK made of every reported task.
+- **GitHub Pages**, always on: the static copy `site/` (written by `maapak site`) with the reported results,
+  the reading MAAPAK made of every reported task, and the factory's tasks built ahead (`site/factory`, written
+  by `maapak catalogue`: every question type × level for seeds 1 to 8, with the same 10 checks).
 - **Render**, free plan (`render.yaml`): the same page served by the app in public mode (`maapak start`), which
   also reads an uploaded photo live. The free server has 512 MB and a tenth of a CPU and sleeps after 15
   minutes without visitors, so the first visit takes about a minute, and a reading about a minute for one dial
@@ -247,12 +248,17 @@ The page has four tabs:
   numeric answers got (within ½, 1, 2, 4 small divisions), how the wrong answers went wrong, the pilot, and
   every task with every answer.
 - **Task factory**: choose a question type, level, dial style and seed; the factory computes the answer, draws
-  the photo, runs the 10 checks and lists the traps. Seeds that cannot give a fair task are skipped and shown.
+  the photo, runs the 10 checks and lists the traps and what the MAAPAK reader read. Seeds that cannot give a
+  fair task are skipped and shown. The online copies cannot run the factory, so they open the same choices
+  from the tasks built ahead (seeds 1 to 8, dial style from the seed); any other seed builds in the local app.
+  Below the builder are the 20 tasks of the evaluation (10 reported, 10 pilot).
 - **Hand check**: each reported task with zoomed views of the needle tip, the printed numbers on either side
   and the plates, and how the reference is read; a person marks it as matching the picture or not.
 
-The server is the Python standard library (`app/server.py`); the page is plain HTML, CSS and JavaScript with
-the fonts bundled, so nothing is loaded from other sites.
+The first tab opens with the summary and a live gauge; the other tabs open on their own content, and the
+column of choices stays in view while the results scroll. Every page ends with the team. The server is the
+Python standard library (`app/server.py`); the page is plain HTML, CSS and JavaScript with the fonts bundled,
+so nothing is loaded from other sites.
 
 ## Run in Docker
 
@@ -295,6 +301,9 @@ docker run --rm -v "${PWD}:/app" maapak read --image path/to/gauge.png --limit 8
 docker run --rm -v "${PWD}:/app" maapak readme
 # the MAAPAK app on http://localhost:8090 (the key is only needed to ask a model live), and its static copy
 docker run --rm -p 127.0.0.1:8090:8090 -e OPENROUTER_API_KEY -v "${PWD}:/app" maapak app
+# the factory's tasks for the online copies (5 question types x 3 levels x seeds 1-8, about 5 minutes), then the
+# static copy around them
+docker run --rm -v "${PWD}:/app" maapak catalogue --seeds 1-8 --workers 4
 docker run --rm -v "${PWD}:/app" maapak site
 # the public mode that Render runs: the static copy plus live reading of an uploaded photo (no key, nothing saved)
 docker run --rm -p 127.0.0.1:8090:8090 -v "${PWD}:/app" maapak app --public

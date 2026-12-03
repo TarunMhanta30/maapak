@@ -25,7 +25,7 @@
     <button class="tab" data-tab="factory" role="tab">Task factory</button>
     <button class="tab" data-tab="review" role="tab">Hand check</button>
   </div>
-  <div class="right">Innodata AI Hackathon · Track 2</div>
+  <div class="right">Team <strong>Anonymous hackers</strong> · Innodata AI Hackathon · Track 2</div>
 </nav>
 
 <main>
@@ -49,7 +49,7 @@
 
   <section class="page on" id="page-read">
     <div class="grid2">
-      <div class="card">
+      <div class="card stick">
         <div class="label">1 · Pick a gauge</div>
         <div class="samples" id="samples"></div>
         <input type="file" id="file" accept="image/*" hidden>
@@ -77,11 +77,31 @@
   <section class="page" id="page-bench"></section>
   <section class="page" id="page-factory"></section>
   <section class="page" id="page-review"></section>
+
+  <section class="team reveal" aria-labelledby="team-h">
+    <div class="team-head">
+      <div class="eyebrow">The team</div>
+      <h2 id="team-h">Anonymous hackers</h2>
+      <p class="muted">Innodata AI Hackathon 2026 · Track 2: Visual Problem &amp; Model Evaluation</p>
+      <p class="links"><a href="https://github.com/TarunMhanta30/maapak" target="_blank" rel="noopener">Code on GitHub</a>
+        <a href="https://tarunmhanta30.github.io/maapak/" target="_blank" rel="noopener">Static copy</a>
+        <a href="https://maapak.onrender.com" target="_blank" rel="noopener">Live app</a></p>
+    </div>
+    <div class="team-grid">
+      <div class="member"><span class="av">TM</span><div><b>Tarun Mhanta</b><span class="role">Team leader</span>
+        <span class="what">Chose the domain and the problem, directed the design, reviewed the images, ran the evaluation and the hand check.</span></div></div>
+      <div class="member"><span class="av">AN</span><div><b>Atharv Nimbargi</b><span class="role">Frontend and testing</span>
+        <span class="what">Demo UI and visual design review; testing the pipeline and the reported tasks.</span></div></div>
+      <div class="member"><span class="av">SD</span><div><b>Shivprasad Dornal</b><span class="role">Frontend and testing</span>
+        <span class="what">Demo UI and visual design review; testing the pipeline and the reported tasks.</span></div></div>
+    </div>
+  </section>
 </main>
 
 <div class="lb" id="lb"><img alt=""></div>
-<footer>MAAPAK · a visual task factory for industrial gauges and a gauge reader that never guesses ·
-  answers are computed from data before every image is drawn · built for the Innodata AI Hackathon, Track 2</footer>
+<footer>MAAPAK · a visual task factory for industrial gauges and a gauge reader that never guesses · answers are
+  computed from data before every image is drawn · built by team Anonymous hackers (Tarun Mhanta, Atharv Nimbargi,
+  Shivprasad Dornal) for the Innodata AI Hackathon 2026, Track 2</footer>
 <script src="static/app.js"></script>
 </body>
 </html>

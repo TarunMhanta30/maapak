@@ -13,7 +13,9 @@ const S = { o: null, sel: null, upload: null, reviewName: "", review: null, buil
 const $ = (q, el = document) => el.querySelector(q);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`(.+?)`/g, "<code>$1</code>");
-const img = (p) => (p.startsWith("data:") || p.startsWith("img/")) ? p : BASE + p;
+const img = (p) => (p.startsWith("data:") || p.startsWith("img/") || p.startsWith("factory/")) ? p : BASE + p;
+/* the header of a tab (the hero is only on the first tab) */
+const phead = (eyebrow, title, text, side = "") => `<header class="phead reveal"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${text}</p></div>${side ? `<div class="phead-side">${side}</div>` : ""}</header>`;
 const num = (v, d = 3) => {
   if (v === null || v === undefined || v === "") return "–";
   const x = Number(v);
@@ -96,6 +98,7 @@ function heroStats() {
 /* ---------- tabs ---------- */
 document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
 function show(tab) {
+  document.body.dataset.tab = tab;
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("on", p.id === `page-${tab}`));
   if (tab === "bench") renderBench();
@@ -129,7 +132,8 @@ function pickTask(i) {
   S.sel = { kind: "task", task: t };
   try { localStorage.setItem("maapak-sample", String(i)); } catch (e) { /* private mode */ }
   document.querySelectorAll(".sample").forEach((b) => b.classList.toggle("on", b.dataset.i === String(i)));
-  const p = $("#preview"); p.src = img(t.image); p.hidden = false; p.setAttribute("data-zoom", img(t.image));
+  const p = $("#preview"); p.src = img(t.image); p.setAttribute("data-zoom", img(t.image));
+  p.hidden = true;   /* the tile is selected and the reading shows the picture: the column stays short enough to stay in view */
   $("#question").value = t.question; $("#limit").value = "";
   $("#go-ask").hidden = true;
   $("#read-out").innerHTML = `<div class="empty">Press <strong>Read the dial</strong>.</div>`;
@@ -323,7 +327,8 @@ function renderBench() {
   const rstat = r ? `<div class="stat"><div class="n"><span data-count="${r.correct}">0</span><small>/${r.n}</small></div><div class="l">MAAPAK reader</div><div class="s">${r.wrong} wrong · ${r.abstained} CHECK MANUALLY · runs locally</div></div>` : "";
   const pilot = o.pilot ? pilotCard(o.pilot) : "";
   el.innerHTML = `
-    <div class="row" style="justify-content:space-between;margin-bottom:16px"><h2>The 10 reported tasks</h2><span class="muted">temperature 0 · run ${esc(f.date_utc || "")} UTC · every raw reply is in results/final/raw</span></div>
+    ${phead("AI vs MAAPAK · the 10 reported tasks", `${["No", "One", "Two", "Three", "Four", "Five"][o.models.length] || o.models.length} free vision model${o.models.length === 1 ? "" : "s"} against the MAAPAK reader`,
+      `The same gauges and the same question for every model, temperature 0, scored against the answer computed before each picture was drawn. Run ${esc(f.date_utc || "")} UTC; every raw reply is in <code>results/final/raw</code>.`)}
     <div class="sgrid reveal">${rstat}${stats}</div>
     <div class="card reveal"><div class="label">What we found</div><ol class="findings">${o.findings.map((x, i) => `<li class="reveal" style="--d:${i * 80}ms">${md(named(x))}</li>`).join("")}</ol></div>
     <div class="charts">
@@ -356,73 +361,111 @@ function pilotCard(p) {
 }
 
 /* ---------- Task factory ---------- */
-const F = { template: "dual_scale", difficulty: 2, style: "", seed: 7 };
-function seg(name, opts, cur) {
-  return `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(cur) ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+const CAT = window.MAAPAK_FACTORY || null;   /* tasks built ahead for the online copies (maapak catalogue) */
+const F = { template: "dual_scale", difficulty: 2, style: "", seed: CAT ? CAT.seeds[0] : 7 };
+function seg(name, opts, cur, off) {
+  return `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => {
+    const why = off ? off(v) : "";
+    return `<button data-v="${v}" class="${String(v) === String(cur) ? "on" : ""}"${why ? ` disabled title="${esc(why)}"` : ""}>${esc(l)}</button>`;
+  }).join("")}</div>`;
 }
 function renderFactory() {
   const el = $("#page-factory"), types = Object.entries(S.o.types);
-  if (STATIC) return renderGallery(el);
   if (el.dataset.ready) return;
   el.dataset.ready = "1";
-  el.innerHTML = `<div class="grid2"><div class="card">
+  const ahead = STATIC && !!CAT, canBuild = !STATIC || ahead;
+  const lo = ahead ? CAT.seeds[0] : 1, hi = ahead ? CAT.seeds[CAT.seeds.length - 1] : 99999;
+  const head = phead("Task factory", "Data first, then the picture, then 10 checks",
+    "Pick a question type, a level and a seed. The answer is computed from the data before the picture is drawn, and a task is kept only if it passes all 10 checks; seeds that cannot give a fair task are skipped and listed.");
+  const styleOff = ahead ? (v) => (v ? "a fixed dial style builds in the local app" : "") : null;
+  const note = ahead
+    ? `This online copy cannot run the factory, so it holds the ${Object.keys(CAT.tasks).length} tasks the factory built ahead for every question type × level × seed ${lo}–${hi} (generator ${esc(CAT.generator_version)}, ${esc(CAT.built_utc)} UTC), with the same 10 checks. Other seeds and fixed dial styles build live in the local app (README → Run in Docker).`
+    : "The answer is computed from the data first; then the picture is drawn and the task must pass all 10 checks. Seeds that cannot give a fair task are skipped and listed.";
+  const builder = canBuild ? `<div class="card stick">
       <div class="label">Question type</div>${seg("template", types, F.template)}
       <div class="label field">Level</div>${seg("difficulty", [[1, "1 · straight on"], [2, "2 · tilt + glare"], [3, "3 · steep + streaks"]], F.difficulty)}
-      <div class="label field">Dial style</div>${seg("style", [["", "from the seed"], ["classic", "classic"], ["modern", "modern"], ["vintage", "vintage"], ["stix", "stix (held out)"]], F.style)}
-      <div class="label field">Seed</div><div class="row"><input id="seed" type="number" value="${F.seed}" style="width:140px"><button class="btn ghost" id="dice" title="random seed">Random</button></div>
-      <div class="field"><button class="btn" id="go-build">Build the task</button></div>
-      <p class="muted" style="font-size:12px;margin:12px 0 0">The answer is computed from the data first; then the picture is drawn and the task must pass all 10 checks. Seeds that cannot give a fair task are skipped and listed.</p>
-    </div><div id="build-out"><div class="empty">Choose and press <strong>Build the task</strong> (3–15 s).</div></div></div>`;
-  el.querySelectorAll(".seg").forEach((s) => s.addEventListener("click", (e) => {
-    const b = e.target.closest("button"); if (!b) return;
-    s.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
-    F[s.dataset.seg] = s.dataset.seg === "difficulty" ? +b.dataset.v : b.dataset.v;
+      <div class="label field">Dial style</div>${seg("style", [["", "from the seed"], ["classic", "classic"], ["modern", "modern"], ["vintage", "vintage"], ["stix", "stix (held out)"]], F.style, styleOff)}
+      <div class="label field">Seed${ahead ? ` <span class="dim" style="text-transform:none;letter-spacing:0">· ${lo} to ${hi} in this copy</span>` : ""}</div>
+      <div class="row"><input id="seed" type="number" value="${F.seed}" min="${lo}" max="${hi}" style="width:140px"><button class="btn ghost" id="dice" title="random seed">Random</button></div>
+      <div class="field"><button class="btn" id="go-build">${ahead ? "Show the task" : "Build the task"}</button></div>
+      <p class="muted" style="font-size:12px;margin:12px 0 0">${note}</p>
+    </div>` : `<div class="card stick"><div class="label">Tasks made by the factory</div><p class="muted" style="font-size:13px;margin:0">Building tasks runs in the local app (README → Run in Docker). Pick one of the tasks the factory made for the evaluation below.</p></div>`;
+  const all = [...S.o.tasks, ...S.o.pilot_tasks];
+  const gallery = `<div class="card reveal strip"><div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <div class="label" style="margin:0">Tasks the factory made for the evaluation</div><span class="muted" style="font-size:13px">the 10 reported tasks, then the 10 pilot tasks · click one to open it above</span></div>
+      <div class="samples wide">${all.map((t, i) => `<button class="sample" data-g="${i}" title="${esc(S.o.types[t.type] || t.type)} · level ${t.level}${i < S.o.tasks.length ? " · reported" : " · pilot"}"><img src="${img(t.image)}" alt="" loading="lazy"><span class="tag">${esc(SHORT[t.type] || t.type)} L${t.level}</span></button>`).join("")}</div></div>`;
+  el.innerHTML = `${head}<div class="grid2">${builder}<div id="build-out"><div class="empty">Choose and press <strong>${ahead ? "Show the task" : "Build the task"}</strong>${ahead ? "" : " (3–15 s)"}.</div></div></div>${gallery}`;
+  motion(el);
+  el.querySelectorAll(".seg").forEach((sg) => sg.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b || b.disabled) return;
+    sg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+    F[sg.dataset.seg] = sg.dataset.seg === "difficulty" ? +b.dataset.v : b.dataset.v;
   }));
-  $("#dice").addEventListener("click", () => { $("#seed").value = Math.floor(Math.random() * 100000); });
+  el.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => {
+    el.querySelectorAll("[data-g]").forEach((x) => x.classList.toggle("on", x === b));
+    const t = all[+b.dataset.g];
+    showBuilt({ ok: true, task_id: t.task_id, seconds: 0, made: S.o.tasks.includes(t) ? "reported task" : "pilot task", image: t.image, question: t.question, answer: t.answer, tolerance: t.tolerance, unit: t.unit, traps: t.traps, checks: t.checks, readable: S.o.tasks.includes(t) || !STATIC });
+    $("#build-out").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "nearest" });
+  }));
+  if (!canBuild) { el.querySelector("[data-g]").click(); return; }
+  $("#dice").addEventListener("click", () => { $("#seed").value = ahead ? lo + Math.floor(Math.random() * (hi - lo + 1)) : Math.floor(Math.random() * 100000); });
   $("#go-build").addEventListener("click", async () => {
-    const btn = $("#go-build"); btn.disabled = true; F.seed = +$("#seed").value || 1;
-    $("#build-out").innerHTML = `<div class="card"><span class="spin"></span>Building the data, computing the answer, drawing, running the 10 checks…</div>`;
-    try { S.built = await api.build(F); showBuilt(S.built); }
+    const btn = $("#go-build"); btn.disabled = true; F.seed = Math.round(+$("#seed").value) || lo;
+    el.querySelectorAll("[data-g]").forEach((x) => x.classList.remove("on"));
+    $("#build-out").innerHTML = `<div class="card"><span class="spin"></span>${ahead ? "Opening the task the factory built ahead…" : "Building the data, computing the answer, drawing, running the 10 checks…"}</div>`;
+    try {
+      if (ahead) { await sleep(REDUCED ? 0 : 350); S.built = fromCatalogue(F); }
+      else S.built = await api.build(F);
+      showBuilt(S.built);
+    }
     catch (e) { $("#build-out").innerHTML = `<div class="card"><span class="pill bad">error</span><p>${esc(e.message)}</p></div>`; }
     finally { btn.disabled = false; }
   });
+  if (ahead) $("#go-build").click();
+}
+function fromCatalogue(f) {
+  const lo = CAT.seeds[0], hi = CAT.seeds[CAT.seeds.length - 1];
+  if (f.seed < lo || f.seed > hi) throw new Error(`This online copy holds seeds ${lo} to ${hi}. Seed ${f.seed} builds live in the local app (README → Run in Docker).`);
+  const entry = CAT.index[`${f.template}|${f.difficulty}|${f.seed}`];
+  if (!entry) throw new Error("This combination is not in the online copy; it builds in the local app.");
+  if (!entry.task_id) return { ok: false, reason: entry.reason, skipped: entry.skipped };
+  return { ...CAT.tasks[entry.task_id], ok: true, skipped: entry.skipped, seconds: entry.seconds, made: "built ahead", readable: false };
 }
 function checksList(checks) {
   return `<ul class="ticks">${Object.entries(checks || {}).map(([k, ok]) => `<li class="${ok ? "" : "no"}">${esc(k)}</li>`).join("")}</ul>`;
 }
 function showBuilt(b) {
   const out = $("#build-out");
-  if (!b.ok) { out.innerHTML = `<div class="card"><span class="pill warn">no fair task</span><p>${esc(b.reason)}</p>${(b.skipped || []).map((s) => `<span class="chip">seed ${s.seed}: ${esc(s.why)}</span>`).join("")}</div>`; return; }
+  if (!b.ok) { out.innerHTML = `<div class="card result-in"><span class="pill warn">no fair task</span><p>${esc(b.reason)}</p>${(b.skipped || []).map((s) => `<span class="chip">seed ${s.seed}: ${esc(s.why)}</span>`).join("")}</div>`; return; }
+  const r = b.reader;
+  const reader = r ? `<div class="label field">MAAPAK reader (the 10th check)</div><div class="rline"><span class="mono">${r.abstained ? "CHECK MANUALLY" : esc(num(r.answer))}</span> <span class="${r.agrees ? "yes" : "no"}">${r.agrees ? "✓ agrees with the answer" : "✗ disagrees"}</span></div>` : "";
+  const when = b.made === "built ahead" ? `built ahead · ${num(b.seconds, 1)} s` : b.made ? b.made : `${num(b.seconds, 1)} s`;
   out.innerHTML = `<div class="card result-in">
-    <div class="row" style="justify-content:space-between"><span class="pill ok">all 10 checks pass</span><span class="muted mono">${esc(b.task_id)} · ${num(b.seconds, 1)} s</span></div>
-    <img class="preview" src="${img(b.image)}" data-zoom="${img(b.image)}" alt="">
-    <p style="color:var(--t1);font-size:16px">${esc(b.question)}</p>
-    <div class="label">Answer (computed before drawing)</div><div class="big" style="font-size:40px">${esc(num(b.answer))}<small>${b.tolerance ? `± ${num(b.tolerance)} ` : ""}${esc(b.unit)}</small></div>
-    <div class="label field">Traps: wrong answers this task is built to catch</div><div>${(b.traps || []).map((x) => `<span class="chip">${esc(x.name)}: ${esc(num(x.answer))}</span>`).join("")}</div>
-    <div class="label field">Checks</div>${checksList(b.checks)}
-    ${(b.skipped || []).length ? `<div class="label field">Seeds skipped first</div>${b.skipped.map((s) => `<span class="chip">seed ${s.seed}: ${esc(s.why)}</span>`).join("")}` : ""}
-    <div class="field"><button class="btn ghost" id="read-built">Read it with MAAPAK →</button></div></div>`;
-  $("#read-built").addEventListener("click", () => {
+    <div class="row" style="justify-content:space-between"><span class="pill ok">all 10 checks pass</span><span class="muted mono">${esc(b.task_id)} · ${esc(when)}</span></div>
+    <div class="built">
+      <div><img class="preview" src="${img(b.image)}" data-zoom="${img(b.image)}" alt="">
+        ${b.style ? `<div class="row" style="gap:6px;margin-top:10px"><span class="chip">seed ${esc(b.seed)}</span><span class="chip">${esc(b.style)} dial</span><span class="chip">level ${esc(b.level || "")}</span></div>` : ""}</div>
+      <div>
+        <p style="color:var(--t1);font-size:16px;margin-top:0">${esc(b.question)}</p>
+        <div class="label">Answer (computed before drawing)</div><div class="big" style="font-size:40px">${esc(num(b.answer))}<small>${b.tolerance ? `± ${num(b.tolerance)} ` : ""}${esc(b.unit)}</small></div>
+        ${reader}
+        <div class="label field">Traps: wrong answers this task is built to catch</div><div>${(b.traps || []).map((x) => `<span class="chip">${esc(x.name)}: ${esc(num(x.answer))}</span>`).join("") || `<span class="muted">none for this question type</span>`}</div>
+        <div class="label field">Checks</div>${checksList(b.checks)}
+        ${(b.skipped || []).length ? `<div class="label field">Seeds skipped first</div>${b.skipped.map((s) => `<span class="chip">seed ${s.seed}: ${esc(s.why)}</span>`).join("")}` : ""}
+        ${b.readable === false ? "" : `<div class="field"><button class="btn ghost" id="read-built">Read it with MAAPAK →</button></div>`}
+      </div>
+    </div></div>`;
+  const rb = $("#read-built");
+  if (!rb) return;
+  rb.addEventListener("click", () => {
+    const known = S.o.tasks.findIndex((t) => t.task_id === b.task_id);
+    if (known >= 0) { pickTask(known); show("read"); $("#go-read").click(); return; }
     S.sel = { kind: "task", task: { task_id: b.task_id, image: b.image, question: b.question, answer: b.answer, tolerance: b.tolerance, unit: b.unit, answers: {} } };
     document.querySelectorAll(".sample").forEach((x) => x.classList.remove("on"));
     const p = $("#preview"); p.src = img(b.image); p.hidden = false;
     $("#question").value = b.question; $("#limit").value = "";
     show("read"); $("#go-read").click();
   });
-}
-function renderGallery(el) {
-  const all = [...S.o.tasks, ...S.o.pilot_tasks];
-  el.innerHTML = `<div class="grid2"><div class="card"><div class="label">Tasks made by the factory</div>
-      <p class="muted" style="font-size:13px">The 10 reported tasks and the 10 pilot tasks. Building new tasks live runs in the local app (README → Run in Docker).</p>
-      <div class="samples">${all.map((t, i) => `<button class="sample" data-g="${i}"><img src="${img(t.image)}" alt="" loading="lazy"><span class="tag">${esc(SHORT[t.type] || t.type)} L${t.level}</span></button>`).join("")}</div></div>
-      <div id="build-out"></div></div>`;
-  el.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => {
-    el.querySelectorAll("[data-g]").forEach((x) => x.classList.toggle("on", x === b));
-    const t = all[+b.dataset.g];
-    showBuilt({ ok: true, task_id: t.task_id, seconds: 0, image: t.image, question: t.question, answer: t.answer, tolerance: t.tolerance, unit: t.unit, traps: t.traps, checks: t.checks });
-    const rb = $("#read-built"); if (rb && !S.o.tasks.includes(t)) rb.remove();
-  }));
-  el.querySelector("[data-g]").click();
 }
 
 /* ---------- Hand check ---------- */
@@ -435,11 +478,11 @@ async function renderReview() {
   const v = Object.fromEntries((S.review.verdicts || []).map((x) => [x.task_id, x]));
   const name = S.reviewName || localStorage.getItem("maapak-reviewer") || "Tarun Mhanta";
   const n = S.review.items.length, done = S.review.items.filter((i) => v[i.task_id]).length;
-  el.innerHTML = `<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between;align-items:flex-start">
-      <div style="max-width:720px"><h2>Hand check of the reported tasks</h2>
-        <p class="muted">For each task, look at the picture and the zoomed views, read the explanation, and say whether the reference answer is what the image shows. ${STATIC ? "These verdicts were given in the local app." : "Each click is saved to tasks/final/hand_check.json."}</p></div>
-      <div style="min-width:260px"><div class="big" style="font-size:48px">${done}<small>/ ${n} checked</small></div>
-        ${STATIC ? "" : `<div class="field"><div class="label">Checked by</div><input id="rname" value="${esc(name)}" placeholder="Your name"></div>`}</div></div></div>
+  const matches = S.review.items.filter((i) => v[i.task_id] && v[i.task_id].verdict === "matches").length;
+  el.innerHTML = `${phead("Hand check", "Every reported task, checked by a person",
+      `For each task: the picture, zoomed views of the needle and the printed numbers, and how to read it step by step; then a verdict on whether the reference answer is what the image shows. ${STATIC ? "These verdicts were given in the local app and are saved in <code>tasks/final/hand_check.json</code>." : "Each click is saved to <code>tasks/final/hand_check.json</code>."}`,
+      `<div class="big" style="font-size:56px">${done}<small>/ ${n} checked</small></div><div class="muted" style="margin-top:8px">${matches} match the picture${done - matches ? ` · ${done - matches} do not` : ""}</div>
+       ${STATIC ? "" : `<div class="field"><div class="label">Checked by</div><input id="rname" value="${esc(name)}" placeholder="Your name"></div>`}`)}
     ${S.review.items.map((it) => reviewCard(it, v[it.task_id])).join("")}`;
   motion(el);
   if (STATIC) return;
@@ -467,7 +510,7 @@ function reviewCard(it, verdict) {
       <button class="btn ok ${verdict && verdict.verdict === "matches" ? "on" : ""}" data-verdict="matches" data-task="${esc(it.task_id)}">✓ It matches the picture</button>
       <button class="btn bad ${verdict && verdict.verdict === "differs" ? "on" : ""}" data-verdict="differs" data-task="${esc(it.task_id)}">✗ It does not match</button>
       <input data-note="${esc(it.task_id)}" placeholder="Note (only if it does not match)" style="flex:1;min-width:200px" value="${esc(verdict ? verdict.note : "")}"></div>`;
-  return `<div class="card reveal"><div class="rcard"><div><img class="full" src="${img(it.image)}" data-zoom="${img(it.image)}" alt="">
+  return `<div class="card reveal"><div class="rcard"><div class="stick"><img class="full" src="${img(it.image)}" data-zoom="${img(it.image)}" alt="">
       <div class="row" style="gap:6px;margin-top:10px"><span class="chip">${esc(S.o.types[it.type] || it.type)}</span><span class="chip">level ${it.level}</span></div></div>
     <div><div class="muted mono" style="font-size:12px">${esc(it.task_id)}</div><p style="color:var(--t1);margin:6px 0 12px">${esc(it.question)}</p>
       <div class="label">Reference answer</div><div class="ref">${esc(it.reference)}</div>
@@ -581,6 +624,8 @@ function liveGauge() {
 
 /* ---------- start ---------- */
 (async function start() {
+  const first = (location.hash || "#read").slice(1);
+  if (["read", "bench", "factory", "review"].includes(first)) document.body.dataset.tab = first;   /* no hero flash */
   liveGauge(); onScroll();
   if (!STATIC) {
     let up = false;
