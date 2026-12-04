@@ -11,8 +11,9 @@ It tests free vision models on those tasks, and compares them with MAAPAK's own 
 measures the needle against the printed scale and says CHECK MANUALLY instead of guessing. The MAAPAK app
 shows all of it: read any gauge photo, see where the models fail, build a task live, check the answers by hand.
 
-> Status: the factory with its 10 checks, the MAAPAK reader, the model evaluation (pilot, reported run, hand
-> check) and the MAAPAK app (published on GitHub Pages and Render) are done. The deck and the video come next.
+> Status: complete. The factory with its 10 checks, the MAAPAK reader, the model evaluation (pilot, reported
+> run, hand check), the MAAPAK app (published on GitHub Pages and Render), the submission deck and the demo
+> video.
 
 ## At a glance
 
@@ -363,7 +364,11 @@ check is a person comparing each reference answer with its picture; it records a
 
 ## Slides
 
-The deck follows the organisers' submission template (it comes with the video, in the next step).
+- `docs/MAAPAK_slides.pdf` (and `.pptx`): 5 slides on the organisers' template (title and team, the idea, the
+  process flow, the app, the deliverables and results). The Track 2 format allows at most 5 slides in the
+  repository.
+- The full 11-slide deck on the same template (adding the opportunity, features, architecture, technologies and
+  cost) was uploaded as a PDF with the Hack2skill submission form.
 
 ## License
 

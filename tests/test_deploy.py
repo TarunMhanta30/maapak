@@ -159,6 +159,12 @@ def test_live_address_is_saved_and_written_into_the_readme(tmp_path):
                                        encoding="utf-8")
     assert "Live links" in update(tmp_path, log=lambda *a: None)
     assert line in (tmp_path / "README.md").read_text(encoding="utf-8")
+    with pytest.raises(ValueError):
+        deploy_info(tmp_path, video_url="youtu.be/abc")
+    info = deploy_info(tmp_path, video_url="https://youtu.be/abc123")
+    assert info["live_url"] == "https://maapak.onrender.com" and "Demo video: https://youtu.be/abc123" in live_line(info)
+    update(tmp_path, log=lambda *a: None)
+    assert "Demo video: https://youtu.be/abc123" in (tmp_path / "README.md").read_text(encoding="utf-8")
 
 
 def test_reproduce_and_fresh_use_the_reported_per_model_settings(tmp_path, monkeypatch, capsys):

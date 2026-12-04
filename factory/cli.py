@@ -395,8 +395,16 @@ def cmd_report(a):
 
 
 def cmd_readme(a):
+    from .deploy import deploy_info
     from .readme import update
-    update(ROOT if a.root is None else Path(a.root))
+    root = ROOT if a.root is None else Path(a.root)
+    if a.video_url is not None:
+        try:
+            deploy_info(root, video_url=a.video_url)
+        except ValueError as e:   # a mistyped link: say so, change nothing
+            print(f"README not written: {e}")
+            return 2
+    update(root)
     return 0
 
 
@@ -551,6 +559,8 @@ def main(argv=None):
     p.set_defaults(fn=cmd_report)
     p = sub.add_parser("readme", help="write the README sections that come from the results")
     p.add_argument("--root", default=None)
+    p.add_argument("--video-url", default=None, help="the demo video's address, written under the README title "
+                                                     "(kept in configs/deploy.json)")
     p.set_defaults(fn=cmd_readme)
     p = sub.add_parser("app", help="the MAAPAK web app (docker run -p 127.0.0.1:8090:8090 ...)")
     p.add_argument("--port", type=int, default=None, help="port (default $PORT, else 8090)")

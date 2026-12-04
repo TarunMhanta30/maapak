@@ -447,7 +447,7 @@ function showBuilt(b) {
         ${b.style ? `<div class="row" style="gap:6px;margin-top:10px"><span class="chip">seed ${esc(b.seed)}</span><span class="chip">${esc(b.style)} dial</span><span class="chip">level ${esc(b.level || "")}</span></div>` : ""}</div>
       <div>
         <p style="color:var(--t1);font-size:16px;margin-top:0">${esc(b.question)}</p>
-        <div class="label">Answer (computed before drawing)</div><div class="big" style="font-size:40px">${esc(num(b.answer))}<small>${b.tolerance ? `± ${num(b.tolerance)} ` : ""}${esc(b.unit)}</small></div>
+        <div class="label">Answer (computed before drawing)</div><div class="big" style="font-size:40px">${esc(num(b.answer))}${typeof b.answer === "number" ? `<small>${b.tolerance ? `± ${num(b.tolerance)} ` : ""}${esc(b.unit)}</small>` : ""}</div>
         ${reader}
         <div class="label field">Traps: wrong answers this task is built to catch</div><div>${(b.traps || []).map((x) => `<span class="chip">${esc(x.name)}: ${esc(num(x.answer))}</span>`).join("") || `<span class="muted">none for this question type</span>`}</div>
         <div class="label field">Checks</div>${checksList(b.checks)}
