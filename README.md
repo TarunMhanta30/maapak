@@ -2,7 +2,7 @@
 
 **Innodata AI Hackathon 2026 · Track 2: Visual Problem & Model Evaluation · Team: Anonymous hackers**
 
-Live demo (no install): https://tarunmhanta30.github.io/maapak/ · Live app (reads your own gauge photo): https://maapak.onrender.com (free server; the first visit wakes it in about a minute) · Demo video: linked on the submission form
+Live demo (no install): https://tarunmhanta30.github.io/maapak/ · Live app (reads your own gauge photo): https://maapak.onrender.com (free server; the first visit wakes it in about a minute) · Demo video: https://youtu.be/SN2YQeCOmVk
 
 MAAPAK is a task factory for industrial analog gauges. It draws realistic pressure gauges and thermometers,
 photographed from an angle with glare on the glass, asks a question a plant operator would ask ("What does
